@@ -8,11 +8,12 @@ import sys
 import traceback
 from pathlib import Path
 
-from PySide6.QtCore import QStandardPaths, Qt
+from PySide6.QtCore import QLibraryInfo, QStandardPaths, Qt, QTimer, QTranslator
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox, QStackedWidget
 
 from . import APP_NAME
+from .i18n import language, set_language, tr
 from .editor import EditorScreen, HomeScreen
 from .library import GameFolder, Library
 from .play import PlayScreen
@@ -107,16 +108,38 @@ def open_library() -> Library:
 class MainWindow(QMainWindow):
     def __init__(self, library: Library):
         super().__init__()
-        self.setWindowTitle(APP_NAME)
+        self.setWindowTitle(tr(APP_NAME))
         self.setMinimumSize(900, 600)
         self.resize(1200, 780)
         self.library, self.sounds = library, Sounds()
         self.stack = QStackedWidget()
         self.setCentralWidget(self.stack)
-        self.home = HomeScreen(library)
-        self.home.play.connect(self.play)
-        self.home.edit.connect(self.edit)
+        self.home = self._make_home()
         self.stack.addWidget(self.home)
+
+    def _make_home(self) -> HomeScreen:
+        home = HomeScreen(self.library)
+        home.play.connect(self.play)
+        home.edit.connect(self.edit)
+        # Later, because the list with languages is part of the screen that is replaced.
+        home.language_chosen.connect(lambda code: QTimer.singleShot(0, lambda: self.choose_language(code)))
+        return home
+
+    def choose_language(self, code: str) -> None:
+        if code == language():
+            return
+        use_language(code)
+        self.library.language = code
+        try:
+            self.library.save()
+        except OSError:
+            pass                        # the choice holds until the app is closed
+        self.setWindowTitle(tr(APP_NAME))
+        old, self.home = self.home, self._make_home()
+        self.stack.addWidget(self.home)
+        self.stack.setCurrentWidget(self.home)
+        self.stack.removeWidget(old)
+        old.deleteLater()
 
     def _swap(self, screen) -> None:
         old = self.stack.currentWidget()
@@ -170,6 +193,17 @@ def add_korean_font() -> None:
         QFont.insertSubstitutions(usual, [usual, *QFontDatabase.applicationFontFamilies(font)])
 
 
+_qt_texts = QTranslator()
+
+
+def use_language(code: str) -> None:
+    """For the app, and for buttons such as Save and Cancel that come from Qt."""
+    set_language(code)
+    QApplication.removeTranslator(_qt_texts)
+    if _qt_texts.load(f"qtbase_{code}", QLibraryInfo.path(QLibraryInfo.TranslationsPath)):
+        QApplication.installTranslator(_qt_texts)
+
+
 def main() -> int:
     use_system_libraries()
     app = QApplication(sys.argv)
@@ -182,14 +216,15 @@ def main() -> int:
 
     def report(kind, value, trace):
         traceback.print_exception(kind, value, trace)
-        QMessageBox.critical(None, "Something went wrong", f"{value}\n\nYour games and pictures are safe.")
+        QMessageBox.critical(None, tr("Something went wrong"), tr("{error}\n\nYour games and pictures are safe.", error=value))
     sys.excepthook = report
 
     try:
         library = open_library()
     except OSError as err:
-        QMessageBox.critical(None, APP_NAME, f"The games folder could not be made:\n{err}")
+        QMessageBox.critical(None, APP_NAME, tr("The games folder could not be made:\n{error}", error=err))
         return 1
+    use_language(library.language)
     window = MainWindow(library)
     window.show()
     return app.exec()

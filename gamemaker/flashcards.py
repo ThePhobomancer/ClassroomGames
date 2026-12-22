@@ -8,6 +8,7 @@ from pathlib import Path
 from PySide6.QtCore import QMarginsF, QRectF, Qt
 from PySide6.QtGui import QColor, QPageLayout, QPageSize, QPainter, QPdfWriter, QPen
 
+from .i18n import tr
 from .library import Picture, QuestionFolder, is_image
 from .widgets import fit_font, load_image
 
@@ -28,12 +29,12 @@ def make_pdf(cards: list[tuple[QuestionFolder, Picture]], target: Path, style: s
     """Write the file and return the number of pages."""
     writer = QPdfWriter(str(target))
     writer.setResolution(150)
-    writer.setTitle("Flashcards")
+    writer.setTitle(tr("Flashcards"))
     writer.setPageLayout(QPageLayout(QPageSize(PAPERS[paper]), QPageLayout.Portrait, QMarginsF(10, 10, 10, 10),
                                      QPageLayout.Millimeter))
     painter = QPainter()
     if not painter.begin(writer):
-        raise OSError(f"The file could not be written. Is it open in another program?\n{target}")
+        raise OSError(tr("The file could not be written. Is it open in another program?\n{file}", file=target))
     try:
         painter.setRenderHints(QPainter.Antialiasing | QPainter.SmoothPixmapTransform)
         columns, rows = GRIDS[per_page]
@@ -85,7 +86,7 @@ def _card(p: QPainter, box: QRectF, question: QuestionFolder, picture: Picture, 
     space.adjust(0, space.height() * .03, 0, -space.height() * .03)
     image = load_image(picture.path, 1000)
     if image.isNull():
-        return _text(p, space, f"{picture.path.name} could not be opened", 30)
+        return _text(p, space, tr("{name} could not be opened", name=picture.path.name), 30)
     size = image.size().scaled(space.size().toSize(), Qt.KeepAspectRatio)
     target = QRectF(0, 0, size.width(), size.height())
     target.moveCenter(space.center())

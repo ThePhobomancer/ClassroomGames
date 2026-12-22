@@ -3,7 +3,7 @@ import wave
 
 import pytest
 from PySide6.QtTest import QTest
-from PySide6.QtCore import QMimeData, Qt, QUrl
+from PySide6.QtCore import QEventLoop, QMimeData, Qt, QTimer, QUrl
 from PySide6.QtGui import QColor, QImage
 from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageBox
 
@@ -22,6 +22,13 @@ def window(app, tmp_path):
     w.show()
     yield w
     w.close()
+
+
+def wait(milliseconds):
+    """Not QTest.qWait: it keeps Python locked, so that a sound that is just ending could block it for ever."""
+    loop = QEventLoop()
+    QTimer.singleShot(milliseconds, loop.quit)
+    loop.exec()
 
 
 def beep(path):
@@ -135,7 +142,7 @@ def test_leaving_the_final_round_goes_back_to_the_game(window, make_game):
 def test_keys_open_tiles_on_the_board(window, make_game, letter):
     s = play(window, make_game({"Questions/Q": [f"{i} pic.png" for i in range(26)]}))
     window.activateWindow()
-    QTest.qWait(20)
+    wait(20)
     QTest.keyClick(window, getattr(Qt, f"Key_{letter}"))
     assert s.tile.label == letter and s.pages.currentWidget() is s.question_page
 
@@ -154,7 +161,7 @@ def test_student_picker(window, make_game):
     for _ in range(3):
         s._spin()
         while not s.wheel.chosen:
-            QTest.qWait(10)
+            wait(10)
         part = 360 / len(s.wheel.names)
         under_pointer = s.wheel.names[int((-s.wheel.angle % 360) // part)]
         assert under_pointer == s.wheel.chosen
@@ -327,3 +334,23 @@ def test_keys_on_a_korean_board(window, make_game, board, key, label):
     s = play(window, make_game({"Questions/What is it": [f"{chr(97 + i)}x.png" for i in range(24)]}), board=board)
     s._key(key, lambda: None)
     assert s.tile.label == label and s.pages.currentWidget() is s.question_page
+
+
+def test_choose_a_language(window, make_game, tmp_path):
+    try:
+        window.home.languages.setCurrentIndex(1)
+        window.home.languages.activated.emit(1)
+        wait(50)
+        assert window.library.language == "ko" and "교실" in window.windowTitle()
+        assert QMessageBox(QMessageBox.Question, "", "", QMessageBox.Cancel).button(QMessageBox.Cancel).text() == "취소"
+        s = play(window, make_game({"Questions/What is it": ["cat.png"]}), board="jeopardy")
+        assert [t.name for t in s.game.teams] == ["1팀", "2팀"]
+        s._open(s.game.tiles[0])
+        s._key_next()
+        assert s.answer_label.text() == "cat" and s.question_label.text() == "What is it"
+        window.edit(s.folder)
+        editor = window.stack.currentWidget()
+        assert editor.tabs.tabText(1) == "보상" and editor.page_names[1] == "Rewards"
+    finally:
+        window.choose_language("en")
+    assert "Classroom" in window.windowTitle()

@@ -15,6 +15,11 @@ Turns folders of pictures and short videos into classroom games. It runs on Wind
   `chmod +x ClassroomGameMaker-Linux`). Then double-click it.
 - **From the source code:** `pip install -r requirements.txt`, then `python run.py`.
 
+**한국어:** choose English or 한국어 at the top right of the list of games. The program remembers it. Your own questions
+and answers stay as you wrote them, and a game can be shared between both languages.
+
+![The list of games, a board and a question in Korean](docs/images/korean-interface.png)
+
 Three sample games are made at the first start. Games are kept in `Documents/Classroom Games`. Each game is an
 ordinary folder, so you can copy it to a USB stick or share it.
 
@@ -123,6 +128,7 @@ Keys: a letter or number opens that tile, `Space` shows the answer, `C` correct,
 
 - `gamemaker/library.py` reads game folders, `engine.py` has the rules; neither needs a screen.
   `play.py` and `editor.py` are the screens.
+- Texts of the screens go through `tr()`; the Korean ones are in `korean.py`, and a test finds missing ones.
 - Tests: `pip install pytest pillow`, then `python -m pytest`.
 - Build the double-click program: `pip install pyinstaller`, then `python tools/build.py` on the system you
   want it for. `tools/linux.Dockerfile` does it on Ubuntu 20.04, so that the result also runs on older systems.

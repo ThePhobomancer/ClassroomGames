@@ -13,6 +13,7 @@ from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QProgressBar, QPushButton,
                                QVBoxLayout)
 
+from .i18n import tr
 from .widgets import Recording
 
 try:
@@ -61,7 +62,7 @@ class RecordDialog(QDialog):
 
     def __init__(self, what: str, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Record")
+        self.setWindowTitle(tr("Record"))
         self.setMinimumWidth(440)
         self._dir = Path(tempfile.mkdtemp(prefix="gamemaker-"))
         self.file: Path | None = None
@@ -83,20 +84,20 @@ class RecordDialog(QDialog):
             self.microphones.addItem(device.description())
             if device == default:
                 self.microphones.setCurrentIndex(i)
-        self.microphones.setAccessibleName("Microphone")
+        self.microphones.setAccessibleName(tr("Microphone"))
         self.microphones.setVisible(len(self.devices) > 1)
         layout.addWidget(self.microphones)
         self.level = QProgressBar()
         self.level.setRange(0, 100)
         self.level.setTextVisible(False)
-        self.level.setAccessibleName("How loud it is")
+        self.level.setAccessibleName(tr("How loud it is"))
         layout.addWidget(self.level)
-        self.info = QLabel(READY if self.devices else NO_MICROPHONE)
+        self.info = QLabel(tr(READY if self.devices else NO_MICROPHONE))
         self.info.setObjectName("hint")
         self.info.setWordWrap(True)
         layout.addWidget(self.info)
         row = QHBoxLayout()
-        self.record_button, self.listen_button = QPushButton("● Record"), QPushButton("▶ Listen")
+        self.record_button, self.listen_button = QPushButton(tr("● Record")), QPushButton(tr("▶ Listen"))
         self.record_button.setProperty("kind", "primary")
         self.record_button.setEnabled(bool(self.devices))
         self.record_button.clicked.connect(self.toggle)
@@ -144,14 +145,14 @@ class RecordDialog(QDialog):
                 break
             source.deleteLater()
         else:
-            self.info.setText("The microphone could not be started. Another program may be using it.")
+            self.info.setText(tr("The microphone could not be started. Another program may be using it."))
             return
         self._begin(chosen.sampleRate(), kinds[chosen.sampleFormat()], chosen.channelCount())
         self._source, self._stream = source, stream
         stream.readyRead.connect(self._read)
         self._limit.start()
-        self.info.setText("Wait a moment for the microphone…")
-        self.record_button.setText("■ Stop")
+        self.info.setText(tr("Wait a moment for the microphone…"))
+        self.record_button.setText(tr("■ Stop"))
         self.microphones.setEnabled(False)
 
     def _begin(self, rate: int, kind: str, channels: int) -> None:
@@ -176,7 +177,7 @@ class RecordDialog(QDialog):
         peak = max(max(new), -min(new)) / 32768
         self.loudest = max(self.loudest, peak)
         self.level.setValue(round(100 * peak ** .5))        # quiet speech should be visible too
-        self.info.setText(f"Speak now. {len(self.samples) // self.rate} s")
+        self.info.setText(tr("Speak now. {n} s", n=len(self.samples) // self.rate))
 
     def stop(self) -> None:
         if not self.recording:
@@ -186,24 +187,25 @@ class RecordDialog(QDialog):
         source, self._source, self._stream = self._source, None, None
         source.stop()
         source.deleteLater()
-        self.record_button.setText("● Record again")
+        self.record_button.setText(tr("● Record again"))
         self.microphones.setEnabled(True)
         self._finish()
 
     def _finish(self) -> None:
         self.level.setValue(0)
         if self.loudest < QUIET:
-            self.info.setText(NOTHING_HEARD)
+            self.info.setText(tr(NOTHING_HEARD))
             return
         self._takes += 1
         target = self._dir / f"take{self._takes}.wav"       # Windows may still hold the earlier one
         try:
             write_wav(self.samples, self.rate, target)
         except OSError as err:
-            self.info.setText(f"The recording could not be saved: {err}")
+            self.info.setText(tr("The recording could not be saved: {error}", error=err))
             return
         self.file = target
-        self.info.setText(f"{len(self.samples) / self.rate:.1f} seconds. Listen to it, save it, or record again.")
+        self.info.setText(tr("{n} seconds. Listen to it, save it, or record again.",
+                             n=f"{len(self.samples) / self.rate:.1f}"))
         self.listen_button.setEnabled(True)
         self.save_button.setEnabled(True)
 

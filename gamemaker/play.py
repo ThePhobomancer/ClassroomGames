@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLab
 
 from .editor import ClassListDialog
 from .engine import Game, Outcome, StudentPicker, Tile
+from .i18n import team_name, tr
 from .library import (BOARDS, BOXES, DEFAULT_ICON, KOREAN, KOREAN_KEYS, SYLLABLES, GameFolder, Library, fill_sentence, hint_text,
                       is_video, sound_for)
 from .sound import Sounds
@@ -50,7 +51,7 @@ class TeamCard(QFrame):
         self.name.clicked.connect(lambda: self.picked.emit(self.index))
         self.minus.clicked.connect(lambda: self.adjusted.emit(self.index, -1))
         self.plus.clicked.connect(lambda: self.adjusted.emit(self.index, 1))
-        for b, tip in ((self.minus, "Take points away"), (self.plus, "Give points")):
+        for b, tip in ((self.minus, tr("Take points away")), (self.plus, tr("Give points"))):
             b.setFixedSize(30, 30)
             b.setToolTip(tip)
             b.setAccessibleName(tip)
@@ -108,12 +109,12 @@ class PlayScreen(QWidget):
                                  "border-radius:10px;padding:4px 14px")
         top.addWidget(self.title)
         top.addStretch()
-        self.student_button = self._tool("Pick a student", "F2", self._spin)
-        self.undo_button = self._tool("↶ Undo", "Take back the last question or score change", self._undo)
-        self.sound_button = self._tool("", "Sound on or off", self._toggle_sound)
-        self.end_button = self._tool("Finish", "End the game", self._finish)
-        self.full_button = self._tool("Full screen", "F11", self.toggle_fullscreen)
-        self.exit_button = self._tool("✕ Close", "Back to my games", self.close_game)
+        self.student_button = self._tool(tr("Pick a student"), "F2", self._spin)
+        self.undo_button = self._tool(tr("↶ Undo"), tr("Take back the last question or score change"), self._undo)
+        self.sound_button = self._tool("", tr("Sound on or off"), self._toggle_sound)
+        self.end_button = self._tool(tr("Finish"), tr("End the game"), self._finish)
+        self.full_button = self._tool(tr("Full screen"), "F11", self.toggle_fullscreen)
+        self.exit_button = self._tool(tr("✕ Close"), tr("Back to my games"), self.close_game)
         for b in (self.student_button, self.undo_button, self.sound_button, self.end_button, self.full_button, self.exit_button):
             top.addWidget(b)
         outer.addLayout(top)
@@ -206,7 +207,7 @@ class PlayScreen(QWidget):
         for view in (self.picture, self.effect_picture):
             view.set_muted(not self.sounds.enabled)
         self.recording.set_muted(not self.sounds.enabled)
-        self.sound_button.setText("Sound: on" if self.sounds.enabled else "Sound: off")
+        self.sound_button.setText(tr("Sound: on") if self.sounds.enabled else tr("Sound: off"))
 
     def toggle_fullscreen(self):
         w = self.window()
@@ -238,40 +239,40 @@ class PlayScreen(QWidget):
         s = self.folder.settings
         self.board_choice = QComboBox()
         for key, label in BOARDS.items():
-            self.board_choice.addItem(label, key)
+            self.board_choice.addItem(tr(label), key)
         self.board_choice.setCurrentIndex(list(BOARDS).index(s.board))
         self.team_count = QSpinBox(minimum=2, maximum=6, value=min(max(len(s.teams), 2), 6))
         self.team_count.valueChanged.connect(self._team_fields)
-        grid.addWidget(QLabel("Board"), 0, 0)
+        grid.addWidget(QLabel(tr("Board")), 0, 0)
         grid.addWidget(self.board_choice, 0, 1)
         self.board_choice.currentIndexChanged.connect(self._team_fields)
-        self.team_label = QLabel("Teams")
+        self.team_label = QLabel(tr("Teams"))
         grid.addWidget(self.team_label, 1, 0)
         grid.addWidget(self.team_count, 1, 1)
         names = QGridLayout()
         self.team_names = []
         for i in range(6):
-            e = QLineEdit(s.teams[i] if i < len(s.teams) else f"Team {i + 1}")
+            e = QLineEdit(team_name(s.teams[i] if i < len(s.teams) else "", i + 1))
             e.setMaxLength(24)
             e.setStyleSheet(f"border-left:10px solid {TEAM_COLOURS[i]}")
-            e.setAccessibleName(f"Name of team {i + 1}")
+            e.setAccessibleName(tr("Name of team {n}", n=i + 1))
             self.team_names.append(e)
             names.addWidget(e, i // 2, i % 2)
         grid.addLayout(names, 2, 0, 1, 2)
         self.class_choice = QComboBox()
         self._fill_classes(s.student_class)
-        lists = QPushButton("Class lists…")
+        lists = QPushButton(tr("Class lists…"))
         lists.setFocusPolicy(Qt.NoFocus)
         lists.clicked.connect(self._edit_classes)
         students = QHBoxLayout()
         students.addWidget(self.class_choice, 1)
         students.addWidget(lists)
-        grid.addWidget(QLabel("Students"), 3, 0)
+        grid.addWidget(QLabel(tr("Students")), 3, 0)
         grid.addLayout(students, 3, 1)
         grid.setColumnStretch(1, 1)
-        self.start_button = big_button("Start game", "#2a9d4a", self.start, 26)
+        self.start_button = big_button(tr("Start game"), "#2a9d4a", self.start, 26)
         grid.addWidget(self.start_button, 4, 0, 1, 2)
-        self.continue_button = big_button("Continue the last game", "#1d6fd1", self.resume, 18)
+        self.continue_button = big_button(tr("Continue the last game"), "#1d6fd1", self.resume, 18)
         self.continue_button.setVisible(self._unfinished() is not None)
         grid.addWidget(self.continue_button, 5, 0, 1, 2)
         layout.addWidget(box, 0, Qt.AlignHCenter)
@@ -289,7 +290,7 @@ class PlayScreen(QWidget):
 
     def _fill_classes(self, selected: str):
         self.class_choice.clear()
-        self.class_choice.addItem("No student picker", "")
+        self.class_choice.addItem(tr("No student picker"), "")
         for name, students in self.library.classes.items():
             if students:
                 self.class_choice.addItem(f"{name}  ({len(students)})", name)
@@ -305,7 +306,7 @@ class PlayScreen(QWidget):
         s.student_class = self.class_choice.currentData() or ""
         s.board = self.board_choice.currentData()
         if s.board == "jeopardy":
-            s.teams = [e.text().strip() or f"Team {i + 1}"
+            s.teams = [team_name(e.text().strip(), i + 1)
                        for i, e in enumerate(self.team_names[:self.team_count.value()])]
         try:
             self.folder.save()
@@ -358,7 +359,7 @@ class PlayScreen(QWidget):
         self.undo_button.setEnabled(self.game.can_undo)
         for card, team in zip(self.cards, self.game.teams):
             card.refresh(team.name, team.score, card.index == self.game.answering,
-                         "Click to let this team answer")
+                         tr("Click to let this team answer"))
 
     def _pick_team(self, index: int):
         """Let the teacher decide who answers.  Not while an effect is on screen."""
@@ -449,9 +450,9 @@ class PlayScreen(QWidget):
         self.value_label.setText(str(tile.value) if tile.value else tile.label)
         self.correct_button.setEnabled(True)
         self.wrong_button.setEnabled(True)
-        self.back_button.setText("Close question")
-        self.back_button.setToolTip("Back to the board. The tile can be chosen again.")
-        self.timer_button.setText("Timer")
+        self.back_button.setText(tr("Close question"))
+        self.back_button.setToolTip(tr("Back to the board. The tile can be chosen again."))
+        self.timer_button.setText(tr("Timer"))
         self._show(self.question_page)
 
     # ------------------------------------------------------------ question
@@ -464,13 +465,13 @@ class PlayScreen(QWidget):
         self.question_label = FitLabel("", self.theme.panel_text, self.theme.panel, biggest=80)
         head.addWidget(self.value_label, 1)
         head.addWidget(self.question_label, 9)
-        self.question_sound = big_button("♪ Listen", "#0a9396", lambda: self.recording.play(self.tile.sound), 16)
+        self.question_sound = big_button(tr("♪ Listen"), "#0a9396", lambda: self.recording.play(self.tile.sound), 16)
         head.addWidget(self.question_sound)
         layout.addLayout(head, 2)
         self.picture = PictureView("#ffffff")
         layout.addWidget(self.picture, 9)
         self.answer_label = FitLabel("", self.theme.panel_text, self.theme.panel, biggest=80)
-        self.answer_sound = big_button("♪ Listen", "#0a9396", lambda: self.recording.play(self.tile.picture.sound), 16)
+        self.answer_sound = big_button(tr("♪ Listen"), "#0a9396", lambda: self.recording.play(self.tile.picture.sound), 16)
         for b in (self.question_sound, self.answer_sound):     # as high as the text beside it
             b.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Ignored)
         below = QHBoxLayout()
@@ -478,15 +479,15 @@ class PlayScreen(QWidget):
         below.addWidget(self.answer_sound)
         layout.addLayout(below, 2)
         row = QHBoxLayout()
-        self.back_button = big_button("Close question", "#666666", self._close_question, 16)
-        self.timer_button = big_button("Timer", "#5a4fcf", self._start_timer)
-        self.hint_button = big_button("Hint", "#b35c00", self._hint)
+        self.back_button = big_button(tr("Close question"), "#666666", self._close_question, 16)
+        self.timer_button = big_button(tr("Timer"), "#5a4fcf", self._start_timer)
+        self.hint_button = big_button(tr("Hint"), "#b35c00", self._hint)
         self.hint_button.setToolTip("H")
-        self.judge_button = big_button("Check the teams", "#2a9d4a", self._show_judge)
-        self.show_answer = big_button("Show answer", "#1d6fd1", self._reveal)
-        self.correct_button = big_button("✓ Correct", "#2a9d4a", self._correct)
-        self.wrong_button = big_button("✗ Wrong", "#d62839", self._wrong)
-        self.show_answer.setToolTip("Space")
+        self.judge_button = big_button(tr("Check the teams"), "#2a9d4a", self._show_judge)
+        self.show_answer = big_button(tr("Show answer"), "#1d6fd1", self._reveal)
+        self.correct_button = big_button(tr("✓ Correct"), "#2a9d4a", self._correct)
+        self.wrong_button = big_button(tr("✗ Wrong"), "#d62839", self._wrong)
+        self.show_answer.setToolTip(tr("Space"))
         self.correct_button.setToolTip("C")
         self.wrong_button.setToolTip("X")
         self.timer_button.setToolTip("T")
@@ -536,7 +537,7 @@ class PlayScreen(QWidget):
         self.seconds -= 1
         if self.seconds <= 0:
             self.timer.stop()
-            self.timer_button.setText("Time's up!")
+            self.timer_button.setText(tr("Time's up!"))
             self.sounds.play("time")
         else:
             self.timer_button.setText(f"⏱ {self.seconds}")
@@ -555,10 +556,10 @@ class PlayScreen(QWidget):
         self.timer.stop()
         self.sounds.play("bad")
         if self.game.wrong():          # Jeopardy: the next team may try
-            self.timer_button.setText("Timer")
-            self._mark_attempted("Nobody knows", "Back to the board. The tile is used up.")
+            self.timer_button.setText(tr("Timer"))
+            self._mark_attempted(tr("Nobody knows"), tr("Back to the board. The tile is used up."))
         elif self.game.jeopardy and self.game.tile.picture.answer:
-            self._mark_attempted("Back to board", "")
+            self._mark_attempted(tr("Back to board"), "")
             self.correct_button.setEnabled(False)
             self.wrong_button.setEnabled(False)
             self._reveal()
@@ -636,7 +637,7 @@ class PlayScreen(QWidget):
             for i in range(3):
                 own = pictures.get(str(i + 1)) or pictures.get(DEFAULT_ICON)
                 b = TileButton("?", self.theme, own, show_label=own is None or self.folder.settings.box_labels)
-                b.setAccessibleName(f"Mystery box {i + 1}")
+                b.setAccessibleName(tr("Mystery box {n}", n=i + 1))
                 b.clicked.connect(lambda _=False, n=i: self._show_effect(self.game.open_box(n)))
                 self.box_row.addWidget(b, 1)
         self._effect_buttons()
@@ -649,9 +650,9 @@ class PlayScreen(QWidget):
             name = self.game.teams[i].name.replace("&", "&&")
             self.choice_row.addWidget(big_button(name, TEAM_COLOURS[i], lambda _=False, t=i: self._choose(t), 22))
         if self.outcome.done:
-            self.choice_row.addWidget(big_button("Back to board", "#1d6fd1", self._next_turn, 22))
+            self.choice_row.addWidget(big_button(tr("Back to board"), "#1d6fd1", self._next_turn, 22))
         else:
-            self.choice_row.addWidget(big_button("Skip", "#666666", self._next_turn, 16))
+            self.choice_row.addWidget(big_button(tr("Skip"), "#666666", self._next_turn, 16))
         self.choice_row.addStretch()
 
     def _choose(self, team: int):
@@ -697,18 +698,18 @@ class PlayScreen(QWidget):
         def bet(i):
             box = QSpinBox(minimum=0, maximum=self.game.most_bet(i), singleStep=self.game.unit)
             box.setValue(self.bets[i] if self.bets else 0)
-            box.setPrefix("Bet  ")
-            box.setSuffix(f"  of {box.maximum()}")
-            box.setAccessibleName(f"Bet of {self.game.teams[i].name}")
+            box.setPrefix(tr("Bet") + "  ")
+            box.setSuffix("  " + tr("of {n}", n=box.maximum()))
+            box.setAccessibleName(tr("Bet of {name}", name=self.game.teams[i].name))
             box.setStyleSheet("font-size:26px")
             box.setMinimumWidth(300)
             self.bet_boxes.append(box)
             return box
-        row = self._team_rows(self.bets_page, "Final round: place your bets!", self.final_tile.question, bet)
+        row = self._team_rows(self.bets_page, tr("Final round: place your bets!"), self.final_tile.question, bet)
         if not self.game.finished:
-            row.addWidget(big_button("Back to board", "#1d6fd1", self._leave_final))
-        row.addWidget(big_button("Skip the final round", "#666666", self._skip_final))
-        row.addWidget(big_button("Show the question", "#2a9d4a", self._final_question))
+            row.addWidget(big_button(tr("Back to board"), "#1d6fd1", self._leave_final))
+        row.addWidget(big_button(tr("Skip the final round"), "#666666", self._skip_final))
+        row.addWidget(big_button(tr("Show the question"), "#2a9d4a", self._final_question))
         row.addStretch()
         self._show(self.bets_page)
 
@@ -738,15 +739,15 @@ class PlayScreen(QWidget):
         def mark(i, right):
             self.right[i] = right
             b = self.judge_buttons[i]
-            b.setText(f"✓ Correct  +{self.bets[i]}" if right else f"✗ Wrong  −{self.bets[i]}")
+            b.setText(tr("✓ Correct") + f"  +{self.bets[i]}" if right else tr("✗ Wrong") + f"  −{self.bets[i]}")
             b.setStyleSheet(b.styleSheet().replace("#d62839", "#2a9d4a") if right else
                             b.styleSheet().replace("#2a9d4a", "#d62839"))
         self.judge_buttons = []
         answer = self.final_tile.picture.answer
-        row = self._team_rows(self.judge_page, "Who was right?", answer or self.final_tile.question, judge)
+        row = self._team_rows(self.judge_page, tr("Who was right?"), answer or self.final_tile.question, judge)
         for i in range(len(self.right)):
             mark(i, False)
-        row.addWidget(big_button("Show the final scores", "#1d6fd1", self._end_final))
+        row.addWidget(big_button(tr("Show the final scores"), "#1d6fd1", self._end_final))
         row.addStretch()
         self._show(self.judge_page)
 
@@ -765,11 +766,11 @@ class PlayScreen(QWidget):
         ranking = self.game.ranking()
         best = [t for t in ranking if t.score == ranking[0].score]
         if not ranking:
-            text = "Well done, everyone!"
+            text = tr("Well done, everyone!")
         elif len(best) == 1:
-            text = f"Congratulations, {best[0].name}!"
+            text = tr("Congratulations, {name}!", name=best[0].name)
         else:
-            text = "It's a tie!"
+            text = tr("It's a tie!")
         places = []
         for i, team in enumerate(ranking):
             place = places[-1][0] if i and team.score == ranking[i - 1].score else i + 1
@@ -787,12 +788,12 @@ class PlayScreen(QWidget):
         row = QHBoxLayout()
         row.addStretch()
         if not self.game.finished:
-            row.addWidget(big_button("Keep playing", "#1d6fd1", self._show_board))
+            row.addWidget(big_button(tr("Keep playing"), "#1d6fd1", self._show_board))
         if self.game.missed:
-            row.addWidget(big_button(f"Review missed pictures ({len(self.game.missed)})", "#5a4fcf",
+            row.addWidget(big_button(tr("Review missed pictures ({n})", n=len(self.game.missed)), "#5a4fcf",
                                      lambda: self._show_review(0)))
-        row.addWidget(big_button("Play again", "#2a9d4a", self.new_game))
-        row.addWidget(big_button("Close", "#666666", self.close_game))
+        row.addWidget(big_button(tr("Play again"), "#2a9d4a", self.new_game))
+        row.addWidget(big_button(tr("Close"), "#666666", self.close_game))
         row.addStretch()
         layout.addLayout(row)
         self.sounds.play("win")
@@ -810,16 +811,16 @@ class PlayScreen(QWidget):
         layout.addWidget(self.review_picture, 9)
         layout.addWidget(self.review_answer, 2)
         row = QHBoxLayout()
-        row.addWidget(big_button("Back to the scores", "#666666", self._leave_review, 16))
+        row.addWidget(big_button(tr("Back to the scores"), "#666666", self._leave_review, 16))
         row.addStretch()
         self.review_count = QLabel()
         self.review_count.setStyleSheet("color:white;font-size:20px;font-weight:bold;background:rgba(0,0,0,.4);"
                                         "border-radius:10px;padding:6px 14px")
         self.review_back = big_button("◀", "#1d6fd1", lambda: self._show_review(self.review_index - 1))
         self.review_next = big_button("▶", "#1d6fd1", lambda: self._show_review(self.review_index + 1))
-        self.review_back.setAccessibleName("Previous picture")
-        self.review_next.setAccessibleName("Next picture")
-        self.review_show = big_button("Show answer", "#2a9d4a", self._reveal_review)
+        self.review_back.setAccessibleName(tr("Previous picture"))
+        self.review_next.setAccessibleName(tr("Next picture"))
+        self.review_show = big_button(tr("Show answer"), "#2a9d4a", self._reveal_review)
         for w in (self.review_count, self.review_back, self.review_show, self.review_next):
             row.addWidget(w)
         layout.addLayout(row)
@@ -835,7 +836,7 @@ class PlayScreen(QWidget):
         self.review_picture.show_picture(self.tile.picture.path)
         self.review_answer.setText(self._in_sentence(""))
         self.review_show.setEnabled(bool(self.tile.picture.answer))
-        self.review_count.setText(f"{self.review_index + 1} of {len(missed)}")
+        self.review_count.setText(tr("{n} of {total}", n=self.review_index + 1, total=len(missed)))
         self.review_back.setEnabled(self.review_index > 0)
         self.review_next.setEnabled(self.review_index < len(missed) - 1)
         self._show(self.review_page)

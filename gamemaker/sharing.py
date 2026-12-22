@@ -9,6 +9,7 @@ import zipfile
 from dataclasses import asdict
 from pathlib import Path, PurePosixPath
 
+from .i18n import tr
 from .library import (IMAGE_EXTS, KIND_FOLDER, SETTINGS_FILE, SOUND_EXTS, VIDEO_EXTS, GameFolder, Library, Settings,
                       free_path, is_known_folder, safe_name)
 
@@ -72,7 +73,7 @@ def open_shared(library: Library, source: Path) -> GameFolder:
         with zipfile.ZipFile(source) as z:
             return _unpack(library, z, source.stem)
     except (zipfile.BadZipFile, zipfile.LargeZipFile, NotImplementedError, RuntimeError, EOFError) as err:
-        raise ShareError("This file is damaged, or it is not a shared game.") from err
+        raise ShareError(tr("This file is damaged, or it is not a shared game.")) from err
 
 
 def _unpack(library: Library, z: zipfile.ZipFile, name: str) -> GameFolder:
@@ -84,7 +85,7 @@ def _unpack(library: Library, z: zipfile.ZipFile, name: str) -> GameFolder:
         if PurePosixPath(parts[-1]).suffix.lower() in ALLOWED or parts[-1] == SETTINGS_FILE:
             entries.append((parts, info))
     if len(entries) > MAX_FILES or sum(i.file_size for _, i in entries) > MAX_BYTES:
-        raise ShareError("This file is too large to be a game.")
+        raise ShareError(tr("This file is too large to be a game."))
     tops = {parts[0] for parts, _ in entries}
     if len(tops) == 1 and all(len(parts) > 1 for parts, _ in entries) and not is_known_folder(next(iter(tops))):
         name = tops.pop()
@@ -108,7 +109,7 @@ def _unpack(library: Library, z: zipfile.ZipFile, name: str) -> GameFolder:
         game = GameFolder(temp)
         game.settings = _renamed(settings, game, entries, names)
         if not any(q.pictures for q in game.questions()):
-            raise ShareError("There is no game in this file. A game needs a question folder with pictures.")
+            raise ShareError(tr("There is no game in this file. A game needs a question folder with pictures."))
         game.save()
         temp.chmod(0o755)               # mkdtemp makes it private
         final = free_path(library.root, safe_name(name))

@@ -11,6 +11,7 @@ import string
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
+from .i18n import tr
 from .library import JEOPARDY_POINTS, KOREAN, SPECIAL_ACTIONS, SYLLABLES, Effect, GameFolder, Picture, QuestionFolder
 
 ALPHABETS = {"letters": string.ascii_uppercase, "korean": KOREAN, "syllables": SYLLABLES}
@@ -50,27 +51,28 @@ class Outcome:
 
 
 def points(n: int) -> str:
-    return f"{n} point" + ("" if n == 1 else "s")
+    return tr("{n} point" if n == 1 else "{n} points", n=n)
 
 
 def describe(action: str, n: int) -> str:
     """The instruction for a game in which the teacher keeps the score."""
-    some = points(n) if n else "points"
+    some = points(n) if n else tr("points")
     return {
-        "gain": f"{points(n)}!" if n else "",
-        "swap": "Swap points with another team!",
-        "steal": f"Steal {some} from another team!",
-        "blast": f"Take {some} off another team!",
-        "battle": "Battle! Rock, paper, scissors against another team. " + (f"The winner gets {some}!" if n else ""),
-        "double": "Double your points!",
-        "everyone": f"Every team gets {some}!",
-        "again": (f"{points(n)} and another turn!" if n else "Have another turn!"),
-        "mystery": "Pick a mystery box!",
-        "lose": f"Oh no! Lose {some}!",
-        "all_lose": f"Oh no! All teams lose {some}!",
-        "half": "Oh no! Lose half your points!",
-        "zero": "Oh no! Lose all your points!",
-        "skip": "Oh no! Miss your next turn!",
+        "gain": tr("{points}!", points=some) if n else "",
+        "swap": tr("Swap points with another team!"),
+        "steal": tr("Steal {points} from another team!", points=some),
+        "blast": tr("Take {points} off another team!", points=some),
+        "battle": tr("Battle! Rock, paper, scissors against another team.")
+                  + (" " + tr("The winner gets {points}!", points=some) if n else ""),
+        "double": tr("Double your points!"),
+        "everyone": tr("Every team gets {points}!", points=some),
+        "again": tr("{points} and another turn!", points=some) if n else tr("Have another turn!"),
+        "mystery": tr("Pick a mystery box!"),
+        "lose": tr("Oh no! Lose {points}!", points=some),
+        "all_lose": tr("Oh no! All teams lose {points}!", points=some),
+        "half": tr("Oh no! Lose half your points!"),
+        "zero": tr("Oh no! Lose all your points!"),
+        "skip": tr("Oh no! Miss your next turn!"),
     }[action]
 
 
@@ -269,7 +271,7 @@ class Game:
             return None
         top = max(pic.points for _, pic in choices)
         question, picture = self.rng.choice([c for c in choices if c[1].points == top])
-        return self._tile("Final", question, picture)
+        return self._tile(tr("Final"), question, picture)
 
     def most_bet(self, team: int) -> int:
         """A team can bet all its points.  A team that is behind can still bet the best tile."""
@@ -357,47 +359,47 @@ class Game:
         name, pts, choices = team.name, points(amount), []
         if action == "gain":            # the points of the tile were given already
             amount = self.tile.value
-            text = f"{name} gets {points(amount)}!"
+            text = tr("{name} gets {points}!", name=name, points=points(amount))
         elif action == "everyone":
             for i in range(len(self.teams)):
                 self.add(i, amount)
-            text = f"Every team gets {pts}!"
+            text = tr("Every team gets {points}!", points=pts)
         elif action == "again":
             self.add(me, amount)
             self.again = True
-            text = f"{name} gets {pts} more and another turn!"
+            text = tr("{name} gets {points} more and another turn!", name=name, points=pts)
         elif action == "double":
             self.add(me, team.score)
-            text = f"{name}'s points are doubled!"
+            text = tr("{name}'s points are doubled!", name=name)
         elif action == "mystery":
-            text = f"{name}, pick a mystery box!"
+            text = tr("{name}, pick a mystery box!", name=name)
         elif action == "swap":
-            text, choices = f"{name} swaps points with which team?", others
+            text, choices = tr("{name} swaps points with which team?", name=name), others
         elif action == "steal":
-            text, choices = f"{name} steals {pts}. From which team?", others
+            text, choices = tr("{name} steals {points}. From which team?", name=name, points=pts), others
         elif action == "blast":
-            text, choices = f"{name} takes {pts} off a team. Which team?", others
+            text, choices = tr("{name} takes {points} off a team. Which team?", name=name, points=pts), others
         elif action == "battle":
-            text = f"Battle! Rock, paper, scissors against another team. Who won {pts}?"
+            text = tr("Battle! Rock, paper, scissors against another team. Who won {points}?", points=pts)
             choices = list(range(len(self.teams)))
         elif action == "all_lose":
             for i in range(len(self.teams)):
                 self.add(i, -amount)
-            text = f"Oh no! All teams lose {pts}!"
+            text = tr("Oh no! All teams lose {points}!", points=pts)
         elif action == "half":
             if team.score > 0:
                 self.add(me, -(team.score - team.score // 2))
-            text = f"Oh no! {name} loses half the points!"
+            text = tr("Oh no! {name} loses half the points!", name=name)
         elif action == "zero":
             if team.score > 0:
                 self.add(me, -team.score)
-            text = f"Oh no! {name} loses all points!"
+            text = tr("Oh no! {name} loses all points!", name=name)
         elif action == "skip":
             team.skip += 1
-            text = f"Oh no! {name} misses the next turn!"
+            text = tr("Oh no! {name} misses the next turn!", name=name)
         else:
             self.add(me, -amount)
-            text = f"Oh no! {name} loses {pts}!"
+            text = tr("Oh no! {name} loses {points}!", name=name, points=pts)
         return Outcome(effect, amount, text, choices, done=not choices and action != "mystery")
 
     def choose(self, outcome: Outcome, target: int) -> None:
@@ -409,17 +411,17 @@ class Game:
         pts = points(outcome.amount)
         if action == "swap":
             me.score, them.score = them.score, me.score
-            outcome.text = f"{me.name} and {them.name} swapped points!"
+            outcome.text = tr("{name} and {other} swapped points!", name=me.name, other=them.name)
         elif action == "steal":
             self.add(target, -outcome.amount)
             self.add(self.answering, outcome.amount)
-            outcome.text = f"{me.name} stole {pts} from {them.name}!"
+            outcome.text = tr("{name} stole {points} from {other}!", name=me.name, points=pts, other=them.name)
         elif action == "blast":
             self.add(target, -outcome.amount)
-            outcome.text = f"{them.name} loses {pts}!"
+            outcome.text = tr("{name} loses {points}!", name=them.name, points=pts)
         elif action == "battle":
             self.add(target, outcome.amount)
-            outcome.text = f"{them.name} wins the battle and gets {pts}!"
+            outcome.text = tr("{name} wins the battle and gets {points}!", name=them.name, points=pts)
         outcome.done, outcome.choices = True, []
 
 

@@ -39,6 +39,8 @@ import unicodedata
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
+from .i18n import tr
+
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".svg", ".tif", ".tiff"}
 VIDEO_EXTS = {".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".wmv", ".mpg", ".mpeg", ".ogv"}
 SOUND_EXTS = {".mp3", ".wav", ".ogg", ".m4a", ".aac", ".flac", ".opus", ".wma"}
@@ -244,7 +246,7 @@ def safe_name(text: str) -> str:
     name = " ".join(re.sub(r"[:/\\|\x00-\x1f]", " - ", name).split())[:100].strip(" .")
     if re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?", name):
         name += "_"
-    return name or "Untitled"
+    return name or tr("Untitled")
 
 
 def free_path(folder: Path, name: str) -> Path:
@@ -359,7 +361,7 @@ class GameFolder:
         except FileNotFoundError:
             return Settings()
         except (OSError, ValueError) as err:
-            self.settings_error = f"game.json could not be read ({err}). Standard options are used."
+            self.settings_error = tr("game.json could not be read ({error}). Standard options are used.", error=err)
             return Settings()
 
     def save(self) -> None:
@@ -491,23 +493,24 @@ class GameFolder:
         out = [self.settings_error] if self.settings_error else []
         questions = self.questions()
         if not any(q.pictures for q in questions if q.use):
-            out.append("Add at least one question with a picture or video before playing.")
+            out.append(tr("Add at least one question with a picture or video before playing."))
         empty = [q.text for q in questions if q.use and not q.pictures]
         if empty and len(empty) < len(questions):
-            out.append("No pictures yet in: " + ", ".join(empty))
+            out.append(tr("No pictures yet in: {names}", names=", ".join(empty)))
         if self.settings.board == "jeopardy":
             loose = [q.text for q in questions if q.use and any(p.points for p in q.pictures)
                      and any(not p.points for p in q.pictures)]
             if loose:
-                out.append("Some pictures have no points and are left out of the Jeopardy board: " + ", ".join(loose))
+                out.append(tr("Some pictures have no points and are left out of the Jeopardy board: {names}",
+                              names=", ".join(loose)))
             if sum(q.use and bool(q.pictures) for q in questions) > 6:
-                out.append("A Jeopardy board has room for 6 categories. Untick the ones you do not need, "
-                           "or the game picks 6 for you.")
+                out.append(tr("A Jeopardy board has room for 6 categories. Untick the ones you do not need, "
+                           "or the game picks 6 for you."))
         skipped = [p.name for d in self.question_dirs() + [self.folder(w) for w in (REWARDS, SPECIAL, BAD)]
                    if d for p in d.iterdir() if p.suffix.lower() in UNSUPPORTED_EXTS]
         if skipped:
-            out.append("These pictures cannot be shown. Save them as JPG or PNG: " + ", ".join(skipped[:5])
-                       + (" ..." if len(skipped) > 5 else ""))
+            out.append(tr("These pictures cannot be shown. Save them as JPG or PNG: {names}",
+                          names=", ".join(skipped[:5]) + (" ..." if len(skipped) > 5 else "")))
         return out
 
     # -- changes
@@ -624,6 +627,7 @@ class Library:
         data = data if isinstance(data, dict) else {}
         self.root = Path(data["root"]) if isinstance(data.get("root"), str) else Path(root)
         self.linked = [Path(p) for p in data.get("linked", []) if isinstance(p, str)]
+        self.language = data["language"] if isinstance(data.get("language"), str) else "en"
         lists = data.get("classes")
         self.classes: dict[str, list[str]] = {
             name: [s for s in students if isinstance(s, str)]
@@ -632,7 +636,7 @@ class Library:
     def save(self) -> None:
         self.config_file.parent.mkdir(parents=True, exist_ok=True)
         self.config_file.write_text(json.dumps({"root": str(self.root), "linked": [str(p) for p in self.linked],
-                                                "classes": self.classes}, indent=2, ensure_ascii=False),
+                                                "classes": self.classes, "language": self.language}, indent=2, ensure_ascii=False),
                                     encoding="utf-8")
 
     def games(self) -> list[GameFolder]:
@@ -651,7 +655,7 @@ class Library:
         return game
 
     def duplicate(self, game: GameFolder) -> GameFolder:
-        target = free_path(self.root, game.name + " copy")
+        target = free_path(self.root, tr("{name} copy", name=game.name))
         shutil.copytree(game.path, target, ignore=shutil.ignore_patterns(PROGRESS_FILE))
         return GameFolder(target)
 

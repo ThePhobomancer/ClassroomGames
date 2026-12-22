@@ -9,6 +9,7 @@ from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QImageReader, Q
                            QPainter, QPainterPath, QPen, QPixmap)
 from PySide6.QtWidgets import QAbstractButton, QSizePolicy, QWidget
 
+from .i18n import tr
 from .library import is_video
 
 try:
@@ -180,13 +181,13 @@ class PictureView(QWidget):
             if not self._movie:
                 self._pix = QPixmap.fromImage(load_image(path))
                 if self._pix.isNull():
-                    self._emoji = "This picture could not be opened:\n" + path.name
+                    self._emoji = tr("This picture could not be opened:\n{name}", name=path.name)
         self.update()
 
     def _play_video(self, path: Path) -> None:
-        self._emoji = "Loading the video…"
+        self._emoji = tr("Loading the video…")
         if QMediaPlayer is None:
-            self._emoji = "Videos cannot be played here:\nthe package PySide6-Addons is missing."
+            self._emoji = tr("Videos cannot be played here:\nthe package PySide6-Addons is missing.")
             return
         if self._player is None:
             self._player = QMediaPlayer(self)
@@ -212,7 +213,7 @@ class PictureView(QWidget):
     def _video_error(self, *_) -> None:
         if self._is_video:
             self._pix = QPixmap()
-            self._emoji = "This video could not be played."
+            self._emoji = tr("This video could not be played.")
             self.update()
 
     def set_muted(self, muted: bool) -> None:

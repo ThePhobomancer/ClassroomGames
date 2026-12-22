@@ -8,6 +8,7 @@ from PySide6.QtCore import QEasingCurve, QPointF, QRectF, Qt, QVariantAnimation,
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPen
 from PySide6.QtWidgets import QHBoxLayout, QPushButton, QVBoxLayout, QWidget
 
+from .i18n import tr
 from .engine import StudentPicker
 
 COLOURS = ["#e63946", "#ffb703", "#2a9d4a", "#1d6fd1", "#8338ec", "#fb8500", "#0a9396"]
@@ -24,7 +25,7 @@ class Wheel(QWidget):
         self.turn.setEasingCurve(QEasingCurve.OutCubic)
         self.turn.valueChanged.connect(self._turned)
         self.turn.finished.connect(self._finished)
-        self.spin_button, self.close_button = QPushButton("Spin"), QPushButton("Close")
+        self.spin_button, self.close_button = QPushButton(tr("Spin")), QPushButton(tr("Close"))
         for b, colour in ((self.spin_button, "#2a9d4a"), (self.close_button, "#666666")):
             b.setFocusPolicy(Qt.NoFocus)
             b.setCursor(Qt.PointingHandCursor)
@@ -69,7 +70,7 @@ class Wheel(QWidget):
     def _finished(self) -> None:
         self.chosen = self._next
         self.spin_button.setEnabled(True)
-        self.spin_button.setText("Spin again")
+        self.spin_button.setText(tr("Spin again"))
         self.update()
         self.stopped.emit()
 
