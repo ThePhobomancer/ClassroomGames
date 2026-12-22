@@ -25,7 +25,8 @@ and answers stay as you wrote them, and a game can be shared between both langua
 
 **New game** opens a guide with three steps: pick a board, drop in folders of pictures, and play. The style sets the
 options for you: **Quick** has only rewards, **Normal** has mystery boxes and a final round, and **Party** adds bigger
-points and mixes the tiles. You can change the style, or every option by itself, under **Options** in the editor.
+points and mixes the tiles. You can change the style, or every option by itself, under **Options** in the
+editor. The guide can also put sample pictures for rewards and effects into the game.
 
 ![The three steps of the guide for a new game](docs/images/new-game.png)
 

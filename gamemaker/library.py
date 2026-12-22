@@ -35,6 +35,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import unicodedata
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
@@ -169,6 +170,11 @@ def list_media(folder: Path | None) -> list[Path]:
     if not folder or not folder.is_dir():
         return []
     return sorted((p for p in folder.iterdir() if is_media(p)), key=lambda p: natural_key(p.name))
+
+
+def samples_folder() -> Path:
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+    return base / "samples"
 
 
 def question_folders_in(folder: Path) -> list[Path]:
@@ -606,6 +612,12 @@ class GameFolder:
                 GameFolder.set_sound(folder, f.stem, f)
                 count += 1
         return count
+
+    def add_sample_effects(self) -> None:
+        """Copy the rewards, special effects and bad effects of the Jeopardy sample."""
+        sample = GameFolder(next(iter(sorted(samples_folder().glob("*Jeopardy"))), samples_folder()))
+        for which in (REWARDS, SPECIAL, BAD):
+            self.add_media(self.ensure_folder(which), list_media(sample.folder(which)))
 
     def new_picture_path(self, folder: Path, name: str, question: bool) -> Path:
         """Where to save a picture that has no file yet.  Keeps an answer with letters a file cannot have."""

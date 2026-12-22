@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox, QStackedWi
 from . import APP_NAME
 from .i18n import language, set_language, tr
 from .editor import EditorScreen, HomeScreen
-from .library import GameFolder, Library
+from .library import GameFolder, Library, samples_folder
 from .play import PlayScreen
 from .sound import Sounds
 
@@ -82,11 +82,6 @@ def icon() -> QIcon:
         p.drawRoundedRect(6 + (i % 2) * 60, 6 + (i // 2) * 60, 54, 54, 14, 14)
     p.end()
     return QIcon(pix)
-
-
-def samples_folder() -> Path:
-    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
-    return base / "samples"
 
 
 def open_library() -> Library:

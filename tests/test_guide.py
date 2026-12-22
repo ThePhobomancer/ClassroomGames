@@ -54,6 +54,7 @@ def test_guide_makes_a_game(app, tmp_path, pictures, monkeypatch):
     assert screen.folder.path == game.path and screen is not window.home
     assert sorted((q.text, len(q.pictures)) for q in game.questions()) == [
         ("Category", 2), ("Is it a cat?", 1), ("What animal is this", 2), ("What food is this", 1)]
+    assert [len(game.effects(k)) > 3 for k in ("reward", "special", "bad")] == [True] * 3
     assert style_of(game.settings) == "quick" and game.settings.board == "letters"
     assert (pictures / "What animal is this" / "cat.png").exists()
     screen.start()
@@ -76,6 +77,14 @@ def test_guide_without_pictures_and_cancelled(app, tmp_path, monkeypatch):
     window.home.create()
     assert not list(library.root.iterdir())
     window.close()
+
+
+def test_guide_without_sample_effects(app, tmp_path):
+    guide = NewGameGuide()
+    guide.sample_effects.setChecked(False)
+    game = Library(tmp_path / "games", tmp_path / "config.json").create("X")
+    guide.fill(game)
+    assert not any(game.effects(k) for k in ("reward", "special", "bad"))
 
 
 def test_style_on_the_options_page(app, make_game):

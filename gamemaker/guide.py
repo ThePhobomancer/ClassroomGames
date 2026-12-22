@@ -6,7 +6,7 @@ from pathlib import Path
 
 from PySide6.QtCore import Signal
 from PySide6.QtGui import QIcon
-from PySide6.QtWidgets import (QButtonGroup, QDialog, QFileDialog, QGridLayout, QHBoxLayout, QInputDialog, QLabel,
+from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QFileDialog, QGridLayout, QHBoxLayout, QInputDialog, QLabel,
                                QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QStackedWidget, QVBoxLayout,
                                QWidget)
 
@@ -170,6 +170,12 @@ class NewGameGuide(QDialog):
             b.setAutoDefault(False)
         layout.addWidget(self.styles)
         layout.addSpacing(16)
+        self.sample_effects = QCheckBox(tr("Add sample pictures for rewards, special effects and bad effects"))
+        self.sample_effects.setChecked(True)
+        layout.addWidget(self.sample_effects)
+        layout.addWidget(hint(tr("You can remove them or add your own in the editor. "
+                                 "Without any pictures, the game shows a star.")))
+        layout.addSpacing(16)
         self.ready = QLabel()
         self.ready.setWordWrap(True)
         layout.addWidget(self.ready)
@@ -270,6 +276,8 @@ class NewGameGuide(QDialog):
     def fill(self, game: GameFolder) -> None:
         use_style(game.settings, self.styles.style_name)
         game.save()
+        if self.sample_effects.isChecked():
+            game.add_sample_effects()
         for text, folder, pictures in self.questions:
             if folder:
                 game.import_question_folder(folder)

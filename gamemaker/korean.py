@@ -94,6 +94,9 @@ KOREAN_TEXTS = {
     "The options below are your own choice. Click a style to go back to ready-made options.":
         "아래 설정은 직접 고른 것입니다. 준비된 설정으로 돌아가려면 진행 방식을 누르세요.",
     "There are no pictures yet. Add some in the editor, and then play.": "아직 그림이 없습니다. 편집 화면에서 그림을 넣은 다음 시작하세요.",
+    "Add sample pictures for rewards, special effects and bad effects": "보상, 특수 효과, 나쁜 효과의 예시 그림 넣기",
+    "You can remove them or add your own in the editor. Without any pictures, the game shows a star.":
+        "편집 화면에서 지우거나 내 그림을 넣을 수 있습니다. 그림이 없으면 게임에 별이 나옵니다.",
     "Your game is ready. You can change everything later with “Edit”.":
         "게임이 준비되었습니다. 나중에 “편집”에서 모두 바꿀 수 있습니다.",
 
