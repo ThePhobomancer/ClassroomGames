@@ -2,6 +2,10 @@
 
 Turns folders of pictures and short videos into classroom games. It runs on Windows and Linux.
 
+| Letters | Numbers | Jeopardy |
+|---|---|---|
+| ![Board with the letters A to S](docs/images/letters.png) | ![Board with numbers on balloons](docs/images/numbers.png) | ![Jeopardy board with five categories and three teams](docs/images/jeopardy.png) |
+
 ## Start
 
 - **Windows:** double-click `ClassroomGameMaker.exe`. Nothing needs to be installed. The first time, Windows
@@ -14,6 +18,8 @@ Three sample games are made at the first start. Games are kept in `Documents/Cla
 ordinary folder, so you can copy it to a USB stick or share it.
 
 ## Make a game
+
+![The editor, with a category, its pictures, answers and points](docs/images/editor.png)
 
 Click **New game** and drag in your pictures, or make the folders yourself:
 
@@ -56,6 +62,10 @@ For **Jeopardy**, each folder is a category, with a folder for each number of po
 
 ## Play
 
+| Question, with a hint | Bad effect |
+|---|---|
+| ![A tiger under the question "What animal is this", with the hint "It is a t i _ _ _"](docs/images/question.png) | ![A bomb with the text "Oh no! Lose 3 points!"](docs/images/effect.png) |
+
 | | Letters and numbers | Jeopardy |
 |---|---|---|
 | Teams | none | 2 to 6, with names you choose |
@@ -73,6 +83,10 @@ Extras, each with its own switch under Options:
 
 **Student picker:** add a class under **Class lists**, choose it on the start screen, and press **Pick a student**.
 Nobody is picked twice before everybody had a turn. The names stay on your computer.
+
+| Mystery boxes | Final round | Student picker |
+|---|---|---|
+| ![Three closed boxes with question marks](docs/images/mystery.png) | ![Three teams place their bets](docs/images/final-round.png) | ![A wheel with the names of students](docs/images/student-picker.png) |
 
 Keys: a letter or number opens that tile, `Space` shows the answer, `C` correct, `X` wrong, `T` timer, `H` hint, `F2` pick a student,
 `Ctrl+Z` undo, `F11` full screen.
