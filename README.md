@@ -57,6 +57,22 @@ Recordings are optional sound files (MP3, WAV, M4A, OGG) beside the pictures: `b
 and `question.mp3` in a question folder is the question itself. A recording beside a reward or effect picture
 replaces its sound. To make one with your microphone, click **+ Recording** under a picture and choose **Record now**.
 
+**Multiple choice:** a text file with the name of a picture or video makes it a multiple choice question. For
+`tiger.png` that is `tiger.txt`, with one choice on each line and a `*` in front of the right one:
+
+```
+a lion
+*a tiger
+a zebra
+```
+
+The game mixes the choices, and shows up to six of them. Click a choice to see if it is right; you still press
+**Correct** or **Wrong**. **Show answer** marks the right one, and a hint takes a wrong one away. Without a `*`, the
+line that is the same as the file name of the picture is right. You can also click **+ Choices** under a picture in the
+editor and type them there.
+
+![A tiger with four choices below it](docs/images/multiple-choice.png)
+
 In `questionicon`, the picture named `default` is the normal look of every tile, with the letter or number written
 on it. A picture named after a letter or number (`A.png`, `7.png`) replaces that one. An option on the Question
 Icons page writes the letter or number on those pictures too.
@@ -110,7 +126,7 @@ For **Jeopardy**, each folder is a category, with a folder for each number of po
 
 Extras, each with its own switch under Options:
 
-- **Hints** show the answer letter by letter.
+- **Hints** show the answer letter by letter, or take a wrong choice away.
 - **Practice sentences:** write `It is ___.` for a question, and the answer goes into the gap.
 - **Mystery boxes:** after a correct answer the team opens one of three boxes. They hide a reward, a special effect
   and a bad effect. Under **After a correct answer** you can also choose one reward or effect without boxes, or go

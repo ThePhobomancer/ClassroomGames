@@ -9,16 +9,28 @@ import zipfile
 from dataclasses import asdict
 from pathlib import Path, PurePosixPath
 
+from .choices import CHOICE_EXT
 from .i18n import tr
 from .library import (IMAGE_EXTS, KIND_FOLDER, SETTINGS_FILE, SOUND_EXTS, VIDEO_EXTS, GameFolder, Library, Settings,
-                      free_path, is_known_folder, safe_name)
+                      fold, free_path, is_known_folder, safe_name)
 
 ALLOWED = IMAGE_EXTS | VIDEO_EXTS | SOUND_EXTS
+MEDIA = IMAGE_EXTS | VIDEO_EXTS
 MAX_FILES, MAX_BYTES = 20_000, 4 * 1024 ** 3
 
 
 class ShareError(Exception):
     """The message is shown to the teacher."""
+
+
+def _pictures(files) -> set:
+    """Folder and name of every picture, to find the text files that belong to one.  Other text files are private."""
+    return {(p.parent, fold(p.stem)) for p in files if p.suffix.lower() in MEDIA}
+
+
+def _wanted(path, pictures: set) -> bool:
+    kind = path.suffix.lower()
+    return kind in ALLOWED or (kind == CHOICE_EXT and (path.parent, fold(path.stem)) in pictures)
 
 
 def save_game(game: GameFolder, target: Path) -> None:
@@ -29,9 +41,11 @@ def save_game(game: GameFolder, target: Path) -> None:
     try:
         with open(handle, "wb") as stream, zipfile.ZipFile(stream, "w", zipfile.ZIP_STORED) as z:
             z.writestr(f"{game.name}/{SETTINGS_FILE}", json.dumps(settings, indent=2, ensure_ascii=False))
-            for p in sorted(game.path.rglob("*")):
+            files = sorted(game.path.rglob("*"))
+            pictures = _pictures(files)
+            for p in files:
                 inside = p.relative_to(game.path)
-                if p.is_file() and p.suffix.lower() in ALLOWED and p.resolve() != target.resolve() \
+                if p.is_file() and _wanted(p, pictures) and p.resolve() != target.resolve() \
                         and not any(part.startswith(".") for part in inside.parts):
                     z.write(p, f"{game.name}/{inside.as_posix()}")
         temp.replace(target)
@@ -52,7 +66,7 @@ class _Names:
             key = parts[:i + 1]
             if key not in self._new:
                 p = PurePosixPath(part)
-                suffix = p.suffix if p.suffix.lower() in ALLOWED else ""
+                suffix = p.suffix if p.suffix.lower() in ALLOWED | {CHOICE_EXT} else ""
                 stem = safe_name(part[:len(part) - len(suffix)])
                 name, n = stem + suffix, 2
                 while (*out, name.casefold()) in self._taken:
@@ -68,7 +82,7 @@ def _parts(name: str) -> tuple[str, ...]:
 
 
 def open_shared(library: Library, source: Path) -> GameFolder:
-    """Unpack a shared game into the library.  Only pictures, videos, sounds and the options are taken."""
+    """Unpack a shared game into the library.  Only pictures, videos, sounds, choices and the options are taken."""
     try:
         with zipfile.ZipFile(source) as z:
             return _unpack(library, z, source.stem)
@@ -78,11 +92,12 @@ def open_shared(library: Library, source: Path) -> GameFolder:
 
 def _unpack(library: Library, z: zipfile.ZipFile, name: str) -> GameFolder:
     entries = []
+    pictures = _pictures(PurePosixPath(*_parts(i.filename)) for i in z.infolist())
     for info in z.infolist():
         parts = _parts(info.filename)
         if info.is_dir() or not parts or any(p.startswith((".", "__MACOSX")) for p in parts):
             continue
-        if PurePosixPath(parts[-1]).suffix.lower() in ALLOWED or parts[-1] == SETTINGS_FILE:
+        if _wanted(PurePosixPath(*parts), pictures) or parts[-1] == SETTINGS_FILE:
             entries.append((parts, info))
     if len(entries) > MAX_FILES or sum(i.file_size for _, i in entries) > MAX_BYTES:
         raise ShareError(tr("This file is too large to be a game."))

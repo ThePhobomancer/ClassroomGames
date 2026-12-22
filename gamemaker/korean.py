@@ -455,4 +455,25 @@ KOREAN_TEXTS = {
     "{name} stole {points} from {other}!": "{name}: {other}의 {points}을 뺏었습니다!",
     "{name} loses {points}!": "{name}: {points} 잃기!",
     "{name} wins the battle and gets {points}!": "{name}: 대결 승리, {points} 획득!",
+
+    # -- multiple choice
+    "Multiple choice": "객관식",
+    "Multiple choice, where\nyou wrote choices": "보기를 적은 그림은\n객관식으로 묻기",
+    "+ Choices": "+ 보기",
+    "☰ {n} choices": "☰ 보기 {n}개",
+    "Make this a multiple choice question": "객관식 문제로 만들기",
+    "Write one choice in each box, and tick the right one. The game mixes them. "
+    "Leave all boxes empty for a question without choices.":
+        "칸마다 보기를 하나씩 쓰고 정답에 표시하세요. 게임에서 순서를 섞습니다. "
+        "객관식으로 하지 않으려면 칸을 모두 비워 두세요.",
+    "+ Another choice": "+ 보기 추가",
+    "Right": "정답",
+    "Choice {n}": "보기 {n}",
+    "Choice {n} is right": "보기 {n}이 정답",
+    "Write at least two choices.": "보기를 두 개 이상 쓰세요.",
+    "Tick the right choice.": "정답에 표시하세요.",
+    "the choices “{name}”": "보기 파일 “{name}”",
+    "“{name}” and the files that belong to it": "“{name}” 및 함께 쓰는 파일",
+    "Multiple choice needs two lines or more, with a * in front of the right one: {names}":
+        "객관식에는 두 줄 이상이 필요하며, 정답 앞에 *를 붙여야 합니다: {names}",
 }

@@ -11,9 +11,10 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox,
                                QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
+from .choice_dialog import ChoiceDialog
 from .i18n import LANGUAGES, language, pictures, tr
 from .library import (AFTER_CORRECT, BAD, BAD_ACTIONS, BOARDS, BOXES, DEFAULT_ICON, ICONS, IMAGE_EXTS, JEOPARDY_POINTS, KIND_FOLDER, QUESTIONS, REWARDS, SOUND_EXTS, SPECIAL, SPECIAL_ACTIONS, STYLES, VIDEO_EXTS,
-                      GameFolder, Library, fold, icon_label, is_image, is_media,
+                      GameFolder, Library, choices_for, fold, icon_label, is_choice_file, is_image, is_media,
                       is_sound, question_folders_in, sound_for, style_of, use_style)
 from .flashcards import CARD_STYLES, GRIDS, PAPERS, make_pdf, printable
 from .recorder import RecordDialog
@@ -638,11 +639,14 @@ class EditorScreen(QWidget):
 
     def _remove_picture(self, path: Path):
         self.recording.stop()
-        recording = sound_for(path)
-        if to_trash(self, path, tr("“{name}” and its recording" if recording else "“{name}”", name=path.name)):
-            if recording and not any(is_media(p) and fold(p.stem) == fold(path.stem)
-                                     for p in path.parent.iterdir()):
-                QFile.moveToTrash(str(recording))
+        recording, choices = sound_for(path), choices_for(path)
+        what = "“{name}” and the files that belong to it" if choices else \
+            "“{name}” and its recording" if recording else "“{name}”"
+        if to_trash(self, path, tr(what, name=path.name)):
+            if not any(is_media(p) and fold(p.stem) == fold(path.stem) for p in path.parent.iterdir()):
+                for file in (recording, choices):
+                    if file:
+                        QFile.moveToTrash(str(file))
             self.refresh()
 
     def _sound_button(self, folder: Path, stem: str, empty: str) -> QPushButton:
@@ -779,6 +783,10 @@ class EditorScreen(QWidget):
             edit.editingFinished.connect(lambda e=edit, p=pic: self._answer_changed(p, e.text().strip()))
             layout.addWidget(edit)
             layout.addWidget(self._sound_button(pic.path.parent, pic.path.stem, tr("+ Recording")))
+            has = bool(pic.choices)
+            layout.addWidget(button(tr("☰ {n} choices", n=len(pic.choices)) if has else tr("+ Choices"),
+                                    lambda p=pic: self._edit_choices(p), "" if has else "link",
+                                    tr("Make this a multiple choice question")))
             if jeopardy:
                 value = self._points_box(q, pic.points)
                 value.setAccessibleName(tr("Points for {name}", name=pic.path.name))
@@ -803,6 +811,20 @@ class EditorScreen(QWidget):
             picture.answer = text
             self.game.settings.answers[self.game.key(picture.path)] = text
             self.save()
+
+    def _edit_choices(self, picture):
+        dialog = ChoiceDialog(picture, self)
+        if dialog.exec() and dialog.choices != picture.choices:
+            file = choices_for(picture.path)
+            try:
+                if dialog.choices:
+                    self.game.set_choices(picture.path, dialog.choices)
+                elif file and not to_trash(self, file, tr("the choices “{name}”", name=file.name)):
+                    return
+            except OSError as err:
+                show_error(self, err)
+            QTimer.singleShot(0, self.refresh)   # after the button that was clicked is finished
+        dialog.deleteLater()
 
     def _points_changed(self, q, picture, points):
         self.recording.stop()
@@ -883,11 +905,16 @@ class EditorScreen(QWidget):
         files = [Path(f) for f in files]
         self.recording.stop()
         rest = []
-        for f in files:       # recordings go to the picture with the same name
+        for f in files:       # recordings and choices go to the picture with the same name
             owner = next((p.path for p in q.pictures if fold(p.path.stem) == fold(f.stem)), None)
             if is_sound(f) and (owner or f.stem.casefold() == "question"):
                 try:
                     self.game.set_sound(owner.parent if owner else q.path, owner.stem if owner else "question", f)
+                except OSError as err:
+                    return show_error(self, err)
+            elif is_choice_file(f) and owner:
+                try:
+                    self.game.add_choice_file(owner, f)
                 except OSError as err:
                     return show_error(self, err)
             else:
@@ -1136,7 +1163,7 @@ class EditorScreen(QWidget):
         form3 = QVBoxLayout(extras)
         form3.addWidget(QLabel(tr("After a correct answer")))
         form3.addWidget(combo("after_correct", AFTER_CORRECT.items()))
-        for name, text in (("hints", tr("Hint button")), ("sentences", tr("Practice sentences")),
+        for name, text in (("hints", tr("Hint button")), ("choices", tr("Multiple choice, where\nyou wrote choices")), ("sentences", tr("Practice sentences")),
                            ("recordings", tr("Play recordings by themselves")),
                            ("final_round", tr("Jeopardy: final round with bets")),
                            ("winner_screen", tr("Jeopardy: winner screen with\npodium and confetti"))):
