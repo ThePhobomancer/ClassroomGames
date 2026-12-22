@@ -11,8 +11,9 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QListWidgetItem, QMenu, QMessageBox, QPushButton, QScrollArea, QSpinBox,
                                QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
-from .library import (BAD, BAD_ACTIONS, BOARDS, IMAGE_EXTS, JEOPARDY_POINTS, KIND_FOLDER, REWARDS, SPECIAL, SPECIAL_ACTIONS, VIDEO_EXTS,
-                      GameFolder, Library, is_image, is_media, points_of)
+from .library import (BAD, BAD_ACTIONS, BOARDS, ICONS, IMAGE_EXTS, JEOPARDY_POINTS, KIND_FOLDER, REWARDS, SPECIAL, SPECIAL_ACTIONS, VIDEO_EXTS,
+                      GameFolder, Library, icon_label, is_image, is_media,
+                      points_of)
 from .widgets import THEMES, thumbnail
 
 
@@ -332,6 +333,7 @@ class EditorScreen(QWidget):
                 ("special", SPECIAL, "Surprises such as swapping or stealing points."),
                 ("bad", BAD, "Bombs and other bad luck.")):
             self.tabs.addTab(self._effects_tab(kind, text), label)
+        self.tabs.addTab(self._icons_tab(), "Question Icons")
         self.tabs.addTab(self._options_tab(), "Options")
         layout.addWidget(self.tabs, 1)
         self.refresh()
@@ -361,6 +363,7 @@ class EditorScreen(QWidget):
         self._show_question()
         for kind in self.effect_grids:
             self._show_effects(kind)
+        self._show_icons()
         self._check()
 
     def _check(self):
@@ -648,6 +651,46 @@ class EditorScreen(QWidget):
             ("Without reward pictures, the game shows a star." if kind == "reward" else
              "Without pictures here, the game leaves these out."))
 
+    # -- pictures for the letters and numbers
+    def _icons_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        row = QHBoxLayout()
+        hint = QLabel("Your own pictures for the letter and number boards. A picture named “A” or “7” replaces that "
+                      "letter or number. A picture with any other name becomes the button, with the letter or "
+                      "number written on it.")
+        hint.setObjectName("hint")
+        hint.setWordWrap(True)
+        row.addWidget(hint, 1)
+        row.addWidget(button("Add pictures…", lambda: self._add_icons(
+            QFileDialog.getOpenFileNames(self, "Choose pictures", "", PICTURE_FILTER)[0]), "primary"))
+        layout.addLayout(row)
+        self.icon_grid = PictureGrid()
+        self.icon_grid.dropped.connect(lambda paths: self._add_icons(
+            [f for p in paths for f in (sorted(p.iterdir()) if p.is_dir() else [p])]))
+        layout.addWidget(self.icon_grid, 1)
+        return page
+
+    def _add_icons(self, files):
+        files = [f for f in map(Path, files) if is_image(f)]
+        if files:
+            try:
+                folder = self.game.ensure_folder(ICONS)
+            except OSError as err:
+                return show_error(self, err)
+            self._copy_into(folder, files)
+
+    def _show_icons(self):
+        named, general = self.game.icons()
+        cards = []
+        for path in sorted(named.values(), key=lambda p: (icon_label(p).isdigit(), icon_label(p).zfill(2))) + general:
+            card, layout = picture_card(path, self._remove_picture)
+            label = icon_label(path)
+            layout.addWidget(QLabel(f"Replaces {label}" if label else "Button for the other tiles"))
+            cards.append(card)
+        self.icon_grid.set_cards(cards, "Drag pictures here, or click “Add pictures”. Without pictures, the board "
+                                        "shows normal letters and numbers.")
+
     # -- options
     def _options_tab(self) -> QWidget:
         s = self.game.settings
@@ -681,7 +724,7 @@ class EditorScreen(QWidget):
         form.addRow("Colours", combo("theme", [(t, t) for t in THEMES]))
         form.addRow("Number of tiles", spin("tiles", 0, 60, zero="One for each picture"))
         form.addRow(check("scramble", "Mix the letters or numbers on the board"))
-        for stem, text in (("background", "Background picture"), ("tile", "Tile picture")):
+        for stem, text in (("background", "Background picture"),):
             row = QHBoxLayout()
             row.addWidget(button("Choose…", lambda st=stem: self._choose_extra(st)))
             row.addWidget(button("Remove", lambda st=stem: self._remove_extra(st)))

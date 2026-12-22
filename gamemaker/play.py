@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLab
 from .engine import Game, Outcome, Tile
 from .library import BOARDS, GameFolder, is_video
 from .sound import Sounds
-from .widgets import FitLabel, PictureView, Theme, TileButton, load_image, thumbnail
+from .widgets import FitLabel, PictureView, Theme, TileButton, load_image
 
 TEAM_COLOURS = ["#e63946", "#1d6fd1", "#2a9d4a", "#e07b00", "#8338ec", "#0a9396"]
 
@@ -329,9 +329,11 @@ class PlayScreen(QWidget):
                 grid.setColumnStretch(i, 1)
             for i in range(math.ceil(len(tiles) / columns)):
                 grid.setRowStretch(i, 1)
-        image = None if self.game.jeopardy else thumbnail(self.folder.extra_image("tile"), 400, 400)
+        named, general = ({}, []) if self.game.jeopardy else self.folder.icons()
         for i, tile in enumerate(tiles):
-            b = TileButton(tile.label, self.theme, image, square=self.game.jeopardy)
+            own = named.get(tile.label)
+            image = own or (general[i % len(general)] if general else None)
+            b = TileButton(tile.label, self.theme, image, show_label=own is None, square=self.game.jeopardy)
             b.setEnabled(not tile.used)
             b.clicked.connect(lambda _=False, t=tile: self._open(t))
             if self.game.jeopardy:

@@ -268,13 +268,24 @@ class PictureView(QWidget):
 
 
 class TileButton(QAbstractButton):
-    """A button on the board.  With an image, the image is the button."""
+    """A button on the board.  With an image, the image is the button.
 
-    def __init__(self, label: str, theme: Theme, image: QPixmap | None = None, square=False, parent=None):
+    The label is written on top, unless the image replaces the label.
+    """
+
+    def __init__(self, label: str, theme: Theme, image: Path | None = None, show_label=True,
+                 square=False, parent=None):
         super().__init__(parent)
         self.setText(label)
         self.setAccessibleName(label)
-        self.theme, self.image, self.square = theme, image, square
+        self.theme, self.square, self.show_label = theme, square, show_label
+        self.image, self._movie = thumbnail(image, 400, 400), None
+        if image and image.suffix.lower() in (".gif", ".webp"):
+            movie = QMovie(str(image), parent=self)
+            if movie.isValid() and movie.frameCount() != 1:
+                self._movie = movie
+                movie.frameChanged.connect(lambda _: self.update())
+                movie.start()
         self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
         self.setMinimumSize(24, 24)
         self.setCursor(Qt.PointingHandCursor)
@@ -295,12 +306,17 @@ class TileButton(QAbstractButton):
         active = self.underMouse() or self.hasFocus()
         if self.isDown():
             rect.adjust(3, 3, -3, -3)
-        has_image = self.image is not None and not self.image.isNull()
+        image = self._movie.currentPixmap() if self._movie else self.image
+        has_image = not image.isNull()
         if has_image:
-            size = self.image.size().scaled(rect.size().toSize(), Qt.KeepAspectRatio)
+            if active and not self.isDown():
+                rect.adjust(-margin, -margin, margin, margin)
+            size = image.size().scaled(rect.size().toSize(), Qt.KeepAspectRatio)
             box = QRectF(0, 0, size.width(), size.height())
             box.moveCenter(rect.center())
-            p.drawPixmap(box, self.image, QRectF(self.image.rect()))
+            p.drawPixmap(box, image, QRectF(image.rect()))
+            if not self.show_label:
+                return
             rect = box
         else:
             grad = QLinearGradient(rect.topLeft(), rect.bottomLeft())

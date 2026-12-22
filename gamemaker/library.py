@@ -11,7 +11,9 @@ A game is an ordinary folder:
         Bad Effects/        Bomb 3.png
         game.json           <- options saved by the app
         background.jpg      <- optional
-        tile.png            <- optional picture for the board buttons
+        questionicon/       <- optional pictures for the letters and numbers
+        A.png               replaces the letter A
+        ball.png            any other name: the button behind the letters
 
 In a Jeopardy game each question folder is a category, and the pictures are in
 folders named after their points:
@@ -37,10 +39,12 @@ UNSUPPORTED_EXTS = {".heic", ".heif", ".avif", ".wmf", ".emf"}
 SETTINGS_FILE = "game.json"
 
 QUESTIONS, REWARDS, SPECIAL, BAD = "Questions", "Rewards", "Special Effects", "Bad Effects"
+ICONS = "questionicon"
 _ALIASES = {
     QUESTIONS: {"questions", "question", "question images"},
     REWARDS: {"rewards", "reward", "reward images"},
     SPECIAL: {"special effects", "special effect", "special", "special effect images"},
+    ICONS: {"questionicon", "questionicons", "question icon", "question icons"},
     BAD: {"bad effects", "bad effect", "bad", "bad effect images"},
 }
 KIND_FOLDER = {"reward": REWARDS, "special": SPECIAL, "bad": BAD}
@@ -142,6 +146,14 @@ def answer_text(stem: str, siblings: list[str] | None = None) -> str:
             text = numbered[1]
     text = re.sub(r"^\d+\s*[._)\-]\s*(?=\D)", "", text)  # "1. cat", "02 - cat"
     return " ".join(text.replace("_", " ").split())
+
+
+def icon_label(path: Path) -> str:
+    """'a.png' -> 'A', '07.png' -> '7', and '' for a picture that fits any tile."""
+    stem = path.stem.strip()
+    if re.fullmatch(r"[A-Za-z]", stem):
+        return stem.upper()
+    return str(int(stem)) if re.fullmatch(r"0*[1-9][0-9]?", stem) else ""
 
 
 def points_of(folder_name: str) -> int:
@@ -291,7 +303,7 @@ class GameFolder:
     def question_dirs(self) -> list[Path]:
         root = self.folder(QUESTIONS)
         if root is None:
-            effects = {self.folder(w) for w in (REWARDS, SPECIAL, BAD)}
+            effects = {self.folder(w) for w in (REWARDS, SPECIAL, BAD, ICONS)}
             dirs = [p for p in self.path.iterdir() if p.is_dir() and p not in effects] \
                 if self.path.is_dir() else []
         else:
@@ -335,8 +347,19 @@ class GameFolder:
         return out
 
     def extra_image(self, stem: str) -> Path | None:
-        """background.* or tile.* in the game folder."""
+        """background.* or cover.* in the game folder."""
         return next((p for p in list_images(self.path) if p.stem.casefold() == stem), None)
+
+    def icons(self) -> tuple[dict[str, Path], list[Path]]:
+        """Pictures for the board: by letter or number, and those for any tile."""
+        named, general = {}, []
+        for p in list_images(self.folder(ICONS)):
+            label = icon_label(p)
+            if label:
+                named.setdefault(label, p)
+            else:
+                general.append(p)
+        return named, general
 
     def cover(self) -> Path | None:
         return self.extra_image("cover") or next(
@@ -462,7 +485,7 @@ class Library:
 
     def create(self, name: str, board: str = "letters") -> GameFolder:
         path = free_path(self.root, safe_name(name))
-        for which in (QUESTIONS, REWARDS, SPECIAL, BAD):
+        for which in (QUESTIONS, REWARDS, SPECIAL, BAD, ICONS):
             (path / which).mkdir(parents=True)
         game = GameFolder(path)
         game.settings.board = board

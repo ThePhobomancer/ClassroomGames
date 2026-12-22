@@ -166,3 +166,16 @@ def test_at_least_two_teams(make_game):
     g = make_game({"Questions": []})
     (g.path / "game.json").write_text('{"teams": ["Reds"]}')
     assert GameFolder(g.path).settings.teams == ["Reds", "Team 2"]
+
+
+def test_question_icons(make_game):
+    g = make_game({"Animals": ["cat.png"], "questionicon": ["a.png", "B.jpg", "07.png", "10.png", "ball.png", "0.png"]})
+    named, general = g.icons()
+    assert {k: p.name for k, p in named.items()} == {"A": "a.png", "B": "B.jpg", "7": "07.png", "10": "10.png"}
+    assert [p.name for p in general] == ["0.png", "ball.png"]
+    assert [q.text for q in g.questions()] == ["Animals"]      # the icons are not a question
+    assert make_game({"Animals": ["cat.png"]}, name="Plain").icons() == ({}, [])
+
+
+def test_new_games_have_a_questionicon_folder(tmp_path):
+    assert (Library(tmp_path / "games", tmp_path / "c.json").create("X").path / "questionicon").is_dir()
