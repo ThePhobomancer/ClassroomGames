@@ -8,6 +8,9 @@ Turns folders of pictures and short videos into classroom games. It runs on Wind
 
 ## Start
 
+Download the program for your computer from the
+[latest release](https://github.com/ThePhobomancer/ClassroomGames/releases/latest).
+
 - **Windows:** double-click `ClassroomGameMaker.exe`. Nothing needs to be installed. The first time, Windows
   may show "Windows protected your PC", because the program is not signed. Click **More info**, then **Run anyway**.
 - **Linux:** one file, `ClassroomGameMaker-Linux`, for Ubuntu 20.04 or newer and other systems of that age (glibc
@@ -133,5 +136,5 @@ Keys: a letter or number opens that tile, `Space` shows the answer, `C` correct,
 - Build the double-click program: `pip install pyinstaller`, then `python tools/build.py` on the system you
   want it for. `tools/linux.Dockerfile` does it on Ubuntu 20.04, so that the result also runs on older systems.
 
-The sample pictures are Fluent Emoji by Microsoft, MIT License. The Korean font is NanumGothic by
+Work by others is listed in [THIRD_PARTY.md](THIRD_PARTY.md). The sample pictures are Fluent Emoji by Microsoft, MIT License. The Korean font is NanumGothic by
 Naver, SIL Open Font License; it is only used where the computer has no Korean font.
