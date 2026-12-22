@@ -135,8 +135,9 @@ Keys: a letter or number opens that tile, `Space` shows the answer, `C` correct,
 - Tests: `pip install pytest pillow`, then `python -m pytest`.
 - Build the double-click program: `pip install pyinstaller`, then `python tools/build.py` on the system you
   want it for. `tools/linux.Dockerfile` does it on Ubuntu 20.04, so that the result also runs on older systems.
-- GitHub tests and builds both programs after every change, and starts them. To publish a version, write
-  `docs/release-notes/v0.2.0.md`, change `__version__`, and push the tag `v0.2.0`.
+- GitHub tests and builds both programs after every change, and starts them. To publish a version, change
+  `__version__` and publish a release on GitHub with a new tag such as `v0.2.0`. The programs are added to it a few
+  minutes later. For an older release without programs: **Actions**, **Build**, **Run workflow**, and type its tag.
 
 Work by others is listed in [THIRD_PARTY.md](THIRD_PARTY.md). The sample pictures are Fluent Emoji by Microsoft, MIT License. The Korean font is NanumGothic by
 Naver, SIL Open Font License; it is only used where the computer has no Korean font.

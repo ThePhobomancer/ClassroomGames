@@ -1,5 +1,8 @@
-# Tests and builds both programs after every change.  A tag such as v0.1.0 also publishes them as a release,
-# with the text in docs/release-notes/v0.1.0.md.
+# Tests and builds both programs after every change.
+#
+# Publishing a release on GitHub with a new tag such as v0.2.0 starts this too, and adds both programs to that release.
+# A tag that is pushed without a release gets one, with the text in docs/release-notes/v0.2.0.md.
+# To add the programs to an older release: Actions, Build, Run workflow, and type its tag.
 name: Build
 
 on:
@@ -7,6 +10,13 @@ on:
     branches: ["**"]
     tags: ["v*"]
   workflow_dispatch:
+    inputs:
+      tag:
+        description: Tag of the release that gets the programs, such as v0.1.1 (empty = only build)
+        type: string
+
+env:
+  TAG: ${{ inputs.tag || (github.ref_type == 'tag' && github.ref_name) || '' }}
 
 permissions:
   contents: read
@@ -19,6 +29,8 @@ jobs:
       PYTHONUTF8: "1"
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG && format('refs/tags/{0}', env.TAG) || '' }}
       - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
@@ -43,6 +55,8 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG && format('refs/tags/{0}', env.TAG) || '' }}
       - run: docker build -t gamemaker-build -f tools/linux.Dockerfile tools
       - name: Test and build on Ubuntu 20.04
         run: >
@@ -65,13 +79,15 @@ jobs:
           if-no-files-found: error
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: inputs.tag || startsWith(github.ref, 'refs/tags/v')
     needs: [windows, linux]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG && format('refs/tags/{0}', env.TAG) || '' }}
       - uses: actions/download-artifact@v8
         with:
           pattern: program-*
@@ -80,7 +96,11 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >
-          gh release create "$GITHUB_REF_NAME" programs/* --verify-tag
-          --title "Classroom Game Maker $GITHUB_REF_NAME"
-          --notes-file "docs/release-notes/$GITHUB_REF_NAME.md"
+        run: |
+          if gh release view "$TAG" > /dev/null; then
+            gh release upload "$TAG" programs/* --clobber
+          else
+            notes=(--generate-notes)
+            if [ -f "docs/release-notes/$TAG.md" ]; then notes=(--notes-file "docs/release-notes/$TAG.md"); fi
+            gh release create "$TAG" programs/* --verify-tag --title "Classroom Game Maker $TAG" "${notes[@]}"
+          fi
