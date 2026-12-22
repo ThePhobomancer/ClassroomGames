@@ -23,6 +23,13 @@ and answers stay as you wrote them, and a game can be shared between both langua
 
 ![The list of games, a board and a question in Korean](docs/images/korean-interface.png)
 
+**New game** opens a guide with three steps: pick a board, drop in folders of pictures, and play. The style sets the
+options for you: **Quick** has only rewards, **Normal** has mystery boxes and a final round, and **Party** adds bigger
+points and mixes the tiles. You can change the style, or every option by itself, under **Options** in the
+editor. The guide can also put sample pictures for rewards and effects into the game.
+
+![The three steps of the guide for a new game](docs/images/new-game.png)
+
 Three sample games are made at the first start. Games are kept in `Documents/Classroom Games`. Each game is an
 ordinary folder, so you can copy it to a USB stick or share it.
 
@@ -106,7 +113,8 @@ Extras, each with its own switch under Options:
 - **Hints** show the answer letter by letter.
 - **Practice sentences:** write `It is ___.` for a question, and the answer goes into the gap.
 - **Mystery boxes:** after a correct answer the team opens one of three boxes. They hide a reward, a special effect
-  and a bad effect.
+  and a bad effect. Under **After a correct answer** you can also choose one reward or effect without boxes, or go
+  straight back to the board. Jeopardy still adds the points of the tile.
 - **Final round** (Jeopardy): every team bets points on one last question, which was not on the board. A team that is
   behind can still bet as much as the best tile.
 

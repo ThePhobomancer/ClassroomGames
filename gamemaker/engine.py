@@ -294,11 +294,16 @@ class Game:
             self.rng.shuffle(bag)
         return bag.pop()
 
-    def correct(self) -> Outcome:
-        """A correct answer.  In Jeopardy it always earns the points of the tile."""
+    def correct(self) -> Outcome | None:
+        """A correct answer.  In Jeopardy it always earns the points of the tile.
+
+        None when the game goes straight back to the board.
+        """
         if self.jeopardy:
             self.add(self.answering, self.tile.value)
-        if self.settings.mystery:
+        if self.settings.after_correct == "board":
+            return None
+        if self.settings.after_correct == "boxes":
             return self.resolve(Effect("special", None, "", "mystery", None))
         return self._outcome()
 

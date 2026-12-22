@@ -35,6 +35,7 @@ import json
 import os
 import re
 import shutil
+import sys
 import unicodedata
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
@@ -74,6 +75,19 @@ BOARDS = {"letters": "Letters  A B C", "korean": "Korean letters  ㄱ ㄴ ㄷ",
           "numbers": "Numbers  1 2 3", "jeopardy": "Jeopardy categories"}
 
 JEOPARDY_POINTS = (200, 400, 600, 800, 1000)
+
+# Ready-made options.  "normal" is what a new game has anyway.
+STYLES = {
+    "quick": {"scramble": False, "after_correct": "effect", "final_round": False, "winner_screen": False,
+              "chance_reward": 100, "chance_special": 0, "chance_bad": 0, "max_points": 3},
+    "normal": {"scramble": False, "after_correct": "boxes", "final_round": True, "winner_screen": True,
+               "chance_reward": 60, "chance_special": 25, "chance_bad": 15, "max_points": 5},
+    "party": {"scramble": True, "after_correct": "boxes", "final_round": True, "winner_screen": True,
+              "chance_reward": 40, "chance_special": 35, "chance_bad": 25, "max_points": 10},
+}
+
+# what comes after a correct answer -> label shown to the teacher
+AFTER_CORRECT = {"boxes": "Three mystery boxes", "effect": "One reward or effect", "board": "Straight back to the board"}
 
 # action -> label shown to the teacher
 SPECIAL_ACTIONS = {
@@ -159,6 +173,20 @@ def list_media(folder: Path | None) -> list[Path]:
     if not folder or not folder.is_dir():
         return []
     return sorted((p for p in folder.iterdir() if is_media(p)), key=lambda p: natural_key(p.name))
+
+
+def samples_folder() -> Path:
+    base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+    return base / "samples"
+
+
+def question_folders_in(folder: Path) -> list[Path]:
+    """The folder itself when it has pictures, and otherwise the folders with pictures inside it."""
+    def has_pictures(d: Path) -> bool:
+        return any(is_media(p) or (p.is_dir() and points_of(p.name)) for p in d.iterdir())
+    if has_pictures(folder):
+        return [folder]
+    return sorted((p for p in folder.iterdir() if p.is_dir() and has_pictures(p)), key=lambda p: natural_key(p.name))
 
 
 def list_images(folder: Path | None) -> list[Path]:
@@ -282,7 +310,7 @@ class Settings:
     hints: bool = True             # the Hint button
     sentences: bool = True         # sentence practice, where a question has a sentence
     recordings: bool = True        # play recordings by themselves; the buttons are always there
-    mystery: bool = True           # three closed boxes after every correct answer
+    after_correct: str = "boxes"   # see AFTER_CORRECT
     final_round: bool = True       # Jeopardy only
     winner_screen: bool = True     # Jeopardy only: podium and confetti
     student_class: str = ""        # class list for the student picker, "" = no picker
@@ -300,6 +328,8 @@ class Settings:
             value, default = data.get(f.name), getattr(out, f.name)
             if type(value) is type(default):
                 setattr(out, f.name, value)
+        if out.after_correct not in AFTER_CORRECT or "after_correct" not in data:
+            out.after_correct = "effect" if data.get("mystery") is False else "boxes"     # as version 0.1.0 saved it
         if out.board not in BOARDS:
             out.board = "letters"
         out.tiles = min(max(out.tiles, 0), 60)
@@ -313,6 +343,17 @@ class Settings:
         out.effects = {k: v for k, v in out.effects.items() if isinstance(v, dict)}
         out.answers = {k: v for k, v in out.answers.items() if isinstance(v, str)}
         return out
+
+
+def style_of(settings: Settings) -> str:
+    """The ready-made style these options are the same as, or '' for the teacher's own mix."""
+    return next((name for name, options in STYLES.items()
+                 if all(getattr(settings, k) == v for k, v in options.items())), "")
+
+
+def use_style(settings: Settings, name: str) -> None:
+    for option, value in STYLES[name].items():
+        setattr(settings, option, value)
 
 
 @dataclass
@@ -576,6 +617,12 @@ class GameFolder:
                 GameFolder.set_sound(folder, f.stem, f)
                 count += 1
         return count
+
+    def add_sample_effects(self) -> None:
+        """Copy the rewards, special effects and bad effects of the Jeopardy sample."""
+        sample = GameFolder(next(iter(sorted(samples_folder().glob("*Jeopardy"))), samples_folder()))
+        for which in (REWARDS, SPECIAL, BAD):
+            self.add_media(self.ensure_folder(which), list_media(sample.folder(which)))
 
     def new_picture_path(self, folder: Path, name: str, question: bool) -> Path:
         """Where to save a picture that has no file yet.  Keeps an answer with letters a file cannot have."""

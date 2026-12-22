@@ -12,7 +12,7 @@ from .i18n import tr
 from .library import Picture, QuestionFolder, is_image
 from .widgets import fit_font, load_image
 
-STYLES = {"word": "Cards: picture and word on the same side",
+CARD_STYLES = {"word": "Cards: picture and word on the same side",
           "two_sided": "Cards: picture in front, word on the back",
           "worksheet": "Worksheet: picture with a line to write on"}
 GRIDS = {2: (1, 2), 4: (2, 2), 6: (2, 3), 9: (3, 3), 12: (3, 4)}      # columns, rows

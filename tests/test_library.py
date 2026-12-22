@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from gamemaker.library import (BOXES, GameFolder, Library, answer_text, fill_sentence, hint_text, parse_effect, safe_name,
+from gamemaker.library import (BOXES, GameFolder, Library, Settings, answer_text, fill_sentence, hint_text, parse_effect, safe_name,
                                sound_for)
 from pathlib import Path
 
@@ -262,3 +262,10 @@ def test_korean_names_in_every_form(make_game):
     sound = question.pictures[0].path.with_name("호랑이.mp3")
     sound.write_bytes(b"x")
     assert folder.questions()[0].pictures[0].sound == sound
+
+
+@pytest.mark.parametrize("saved, now", [({}, "boxes"), ({"mystery": True}, "boxes"), ({"mystery": False}, "effect"),
+                                        ({"after_correct": "board", "mystery": False}, "board"),
+                                        ({"after_correct": "?"}, "boxes")])
+def test_after_a_correct_answer(saved, now):
+    assert Settings.from_dict(saved).after_correct == now

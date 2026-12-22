@@ -6,10 +6,10 @@ from pathlib import Path
 import pytest
 
 from gamemaker import i18n, library
-from gamemaker.engine import Game, describe
-from gamemaker.flashcards import PAPERS, STYLES
+from gamemaker.engine import describe
+from gamemaker.flashcards import CARD_STYLES, PAPERS
 from gamemaker.korean import KOREAN_TEXTS
-from gamemaker.library import GameFolder, Library
+from gamemaker.library import Library
 from gamemaker.widgets import THEMES
 
 SOURCE = Path(i18n.__file__).parent
@@ -41,7 +41,7 @@ def test_every_text_has_a_translation():
                         else:
                             assert not re.search("[A-Za-z]{2}", part.value) or part.value == "default", part.value
     labels = {*library.BOARDS.values(), *library.SPECIAL_ACTIONS.values(), *library.BAD_ACTIONS.values(),
-              *THEMES, *STYLES.values(), *PAPERS, *library.KIND_FOLDER.values()} - {"A4"}
+              *THEMES, *CARD_STYLES.values(), *PAPERS, *library.KIND_FOLDER.values()} - {"A4"}
     assert labels <= set(KOREAN_TEXTS)
 
 

@@ -12,35 +12,23 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
 from .i18n import LANGUAGES, language, pictures, tr
-from .library import (BAD, BAD_ACTIONS, BOARDS, BOXES, DEFAULT_ICON, ICONS, IMAGE_EXTS, JEOPARDY_POINTS, KIND_FOLDER, QUESTIONS, REWARDS, SOUND_EXTS, SPECIAL, SPECIAL_ACTIONS, VIDEO_EXTS,
+from .library import (AFTER_CORRECT, BAD, BAD_ACTIONS, BOARDS, BOXES, DEFAULT_ICON, ICONS, IMAGE_EXTS, JEOPARDY_POINTS, KIND_FOLDER, QUESTIONS, REWARDS, SOUND_EXTS, SPECIAL, SPECIAL_ACTIONS, STYLES, VIDEO_EXTS,
                       GameFolder, Library, fold, icon_label, is_image, is_media,
-                      is_sound, points_of, sound_for)
-from .flashcards import GRIDS, PAPERS, STYLES, make_pdf, printable
+                      is_sound, question_folders_in, sound_for, style_of, use_style)
+from .flashcards import CARD_STYLES, GRIDS, PAPERS, make_pdf, printable
 from .recorder import RecordDialog
 from .sharing import ShareError, open_shared, save_game
-from .widgets import THEMES, Recording, thumbnail
+from .guide import NewGameGuide, StyleChoice
+from .widgets import THEMES, Recording, button, file_filter, thumbnail
 
-
-
-def _filter(title: str, extensions: set[str]) -> str:
-    return f"{tr(title)} (" + " ".join(f"*{e} *{e.upper()}" for e in sorted(extensions)) + ")"
 
 
 def picture_filter() -> str:
-    return _filter(tr("Pictures"), IMAGE_EXTS)
+    return file_filter(tr("Pictures"), IMAGE_EXTS)
 
 
 ICONS_TAB, BOXES_TAB, OPTIONS_TAB = "Question Icons", "Mystery Boxes", "Options"
 NO_AMOUNT = {"swap", "double", "mystery", "half", "zero", "skip"}
-
-
-def button(text: str, slot, kind: str = "", tip: str = "") -> QPushButton:
-    b = QPushButton(text)
-    b.setProperty("kind", kind)
-    b.setToolTip(tip)
-    b.setCursor(Qt.PointingHandCursor)
-    b.clicked.connect(lambda: slot())
-    return b
 
 
 def clear(layout) -> None:
@@ -85,28 +73,6 @@ def show_error(parent: QWidget, err: Exception) -> None:
 
 # ----------------------------------------------------------------- home
 
-class NewGameDialog(QDialog):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setWindowTitle(tr("New game"))
-        form = QFormLayout(self)
-        self.name = QLineEdit()
-        self.name.setPlaceholderText(tr("For example: Unit 4 Transport"))
-        self.board = QComboBox()
-        for key, label in BOARDS.items():
-            self.board.addItem(tr(label), key)
-        form.addRow(tr("Name"), self.name)
-        form.addRow(tr("Board"), self.board)
-        box = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        box.button(QDialogButtonBox.Ok).setText(tr("Create"))
-        box.accepted.connect(self.accept)
-        box.rejected.connect(self.reject)
-        self.name.textChanged.connect(lambda t: box.button(QDialogButtonBox.Ok).setEnabled(bool(t.strip())))
-        box.button(QDialogButtonBox.Ok).setEnabled(False)
-        form.addRow(box)
-        self.setMinimumWidth(420)
-
-
 class FlashcardDialog(QDialog):
     def __init__(self, game: GameFolder, parent=None):
         super().__init__(parent)
@@ -115,7 +81,7 @@ class FlashcardDialog(QDialog):
         self.setMinimumWidth(480)
         form = QFormLayout(self)
         self.style_box, self.count, self.paper = QComboBox(), QComboBox(), QComboBox()
-        for key, label in STYLES.items():
+        for key, label in CARD_STYLES.items():
             self.style_box.addItem(tr(label), key)
         for n in GRIDS:
             self.count.addItem(str(n), n)
@@ -364,13 +330,18 @@ class HomeScreen(QWidget):
         return card
 
     def create(self):
-        dialog = NewGameDialog(self)
-        if dialog.exec():
+        guide = NewGameGuide(self)
+        if guide.exec():
             try:
-                game = self.library.create(dialog.name.text(), dialog.board.currentData())
+                game = self.library.create(guide.name.text(), guide.board())
             except OSError as err:
                 return show_error(self, err)
-            self.edit.emit(game)
+            try:
+                guide.fill(game)
+            except OSError as err:         # the editor shows how far it came
+                show_error(self, err)
+                return self.edit.emit(game)
+            (self.play if guide.play_now else self.edit).emit(game)
 
     def link(self):
         path = QFileDialog.getExistingDirectory(self, tr("Choose the folder of a game"), str(self.library.root))
@@ -705,7 +676,7 @@ class EditorScreen(QWidget):
 
     def _choose_sound(self, folder: Path, stem: str):
         file, _ = QFileDialog.getOpenFileName(self, tr("Choose a recording"), "",
-                                              _filter(tr("Sound files"), SOUND_EXTS))
+                                              file_filter(tr("Sound files"), SOUND_EXTS))
         if file and is_sound(Path(file)):
             self.recording.stop()
             try:
@@ -721,7 +692,7 @@ class EditorScreen(QWidget):
 
     def _pick_files(self) -> list[str]:
         return QFileDialog.getOpenFileNames(self, tr("Choose pictures or videos"), "",
-                                            _filter(tr("Pictures and videos"), IMAGE_EXTS | VIDEO_EXTS))[0]
+                                            file_filter(tr("Pictures and videos"), IMAGE_EXTS | VIDEO_EXTS))[0]
 
     # -- questions
     def _questions_tab(self) -> QWidget:
@@ -891,10 +862,7 @@ class EditorScreen(QWidget):
         added, last = 0, None
         try:
             for folder in folders:
-                subs = [folder] if any(is_media(p) or points_of(p.name) for p in folder.iterdir()) else \
-                    sorted(p for p in folder.iterdir() if p.is_dir()
-                           and any(is_media(x) or points_of(x.name) for x in p.iterdir()))
-                for sub in subs:
+                for sub in question_folders_in(folder):
                     last = self.game.import_question_folder(sub)
                     added += 1
         except OSError as err:
@@ -1106,16 +1074,20 @@ class EditorScreen(QWidget):
         page = QWidget()
         outer = QHBoxLayout(page)
 
+        self.option_boxes: dict[str, QWidget] = {}
+
         def spin(name, low, high, suffix="", zero=""):
             w = QSpinBox(minimum=low, maximum=high, value=getattr(s, name), suffix=suffix)
             if zero:
                 w.setSpecialValueText(zero)
             w.valueChanged.connect(lambda v: self._set(name, v))
+            self.option_boxes[name] = w
             return w
 
         def check(name, text):
             w = QCheckBox(text, checked=getattr(s, name))
             w.toggled.connect(lambda v: self._set(name, v))
+            self.option_boxes[name] = w
             return w
 
         def combo(name, items):
@@ -1124,6 +1096,7 @@ class EditorScreen(QWidget):
                 w.addItem(tr(label), key)
             w.setCurrentIndex(max(0, w.findData(getattr(s, name))))
             w.currentIndexChanged.connect(lambda _: self._set(name, w.currentData()))
+            self.option_boxes[name] = w
             return w
 
         board = QGroupBox(tr("Board"))
@@ -1161,14 +1134,16 @@ class EditorScreen(QWidget):
         form2.addRow(hint2)
         extras = QGroupBox(tr("Extras"))
         form3 = QVBoxLayout(extras)
+        form3.addWidget(QLabel(tr("After a correct answer")))
+        form3.addWidget(combo("after_correct", AFTER_CORRECT.items()))
         for name, text in (("hints", tr("Hint button")), ("sentences", tr("Practice sentences")),
                            ("recordings", tr("Play recordings by themselves")),
-                           ("mystery", tr("Three mystery boxes after\nevery correct answer")),
                            ("final_round", tr("Jeopardy: final round with bets")),
                            ("winner_screen", tr("Jeopardy: winner screen with\npodium and confetti"))):
             form3.addWidget(check(name, text))
         hint3 = QLabel(tr("Hints show the answer letter by letter. The mystery boxes hide a reward, a special effect "
-                       "and a bad effect. When they are off, the chances on the left are used."))
+                       "and a bad effect. One reward or effect uses the chances on the left. Straight back to the board "
+                       "shows neither; Jeopardy still adds the points of the tile."))
         hint3.setObjectName("hint")
         hint3.setWordWrap(True)
         form3.addWidget(hint3)
@@ -1179,11 +1154,32 @@ class EditorScreen(QWidget):
         area = QScrollArea(widgetResizable=True)
         area.setFrameShape(QFrame.NoFrame)
         area.setWidget(page)
-        return area
+        whole = QWidget()
+        layout = QVBoxLayout(whole)
+        self.styles = StyleChoice(style_of(s))
+        self.styles.chosen.connect(self._use_style)
+        layout.addWidget(self.styles)
+        layout.addWidget(area, 1)
+        return whole
+
+    def _use_style(self, name: str):
+        use_style(self.game.settings, name)
+        for option in STYLES[name]:
+            box, value = self.option_boxes[option], getattr(self.game.settings, option)
+            box.blockSignals(True)
+            if isinstance(box, QCheckBox):
+                box.setChecked(value)
+            elif isinstance(box, QComboBox):
+                box.setCurrentIndex(box.findData(value))
+            else:
+                box.setValue(value)
+            box.blockSignals(False)
+        self.save()
 
     def _set(self, name, value):
         setattr(self.game.settings, name, value)
         self.save()
+        self.styles.show_style(style_of(self.game.settings))
         if name == "board":
             self.refresh()            # Jeopardy shows points under each picture
 
