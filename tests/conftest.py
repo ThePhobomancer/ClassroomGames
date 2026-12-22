@@ -27,3 +27,9 @@ def make_game(tmp_path):
             setattr(game.settings, k, v)
         return game
     return build
+
+
+@pytest.fixture(scope="session")
+def app():
+    from PySide6.QtWidgets import QApplication
+    return QApplication.instance() or QApplication([])

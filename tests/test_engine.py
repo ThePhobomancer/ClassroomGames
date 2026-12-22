@@ -254,3 +254,45 @@ def test_everybody_gets_a_turn():
     assert picker.names == ["Amy", "Bo", "Cy"]
     for _ in range(5):
         assert sorted(picker.pick() for _ in range(3)) == ["Amy", "Bo", "Cy"]
+
+
+@pytest.mark.parametrize("board", ["letters", "jeopardy"])
+def test_a_game_can_be_continued(make_game, board):
+    folder = make_game(categories(), board=board, teams=["A", "B"])
+    g = Game(folder, seed=5)
+    g.open(g.tiles[3])
+    g.wrong()
+    g.end_turn()
+    g.open(g.tiles[4])
+    g.correct()
+    g.end_turn()
+    folder.save_progress(g.state())
+    folder.settings.board, folder.settings.teams = "numbers", ["X", "Y", "Z"]     # changed in the meantime
+    again = Game(folder, saved=folder.load_progress())
+    assert again.state() == g.state() and again.jeopardy == (board == "jeopardy")
+    assert [t.picture.path for t in again.missed] == [g.tiles[3].picture.path]
+    g.tiles[7].picture.path.unlink()
+    assert len(Game(folder, saved=folder.load_progress()).tiles) == len(g.tiles) - 1
+
+
+@pytest.mark.parametrize("change", [
+    {"tiles": []}, {"tiles": 5}, {"teams": []}, {"current": 9}, {"categories": []}, {"missed": [99]}, {"teams": [{}]}])
+def test_damaged_progress_is_refused(make_game, change):
+    folder = make_game(categories(), board="jeopardy")
+    with pytest.raises(ValueError):
+        Game(folder, saved=Game(folder).state() | change)
+
+
+def test_missed_pictures(game):
+    game.wrong()
+    game.wrong()
+    assert game.missed == [game.tiles[0]]
+    game.undo()
+    assert game.missed == []
+
+
+@pytest.mark.parametrize("board, labels", [
+    ("korean", "ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎㅏㅑㅓㅕㅗㅛㅜㅠㅡㅣ"), ("syllables", "가나다라마바사아자차카타파하")])
+def test_korean_letters(make_game, board, labels):
+    folder = make_game({"Questions/What is it": [f"{chr(97 + i)}x.png" for i in range(26)]}, board=board)
+    assert "".join(t.label for t in Game(folder).tiles) == labels

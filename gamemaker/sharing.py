@@ -1,0 +1,146 @@
+"""Save a game as one zip file, and open such a file from somebody else.  No GUI code in here."""
+
+from __future__ import annotations
+
+import json
+import shutil
+import tempfile
+import zipfile
+from dataclasses import asdict
+from pathlib import Path, PurePosixPath
+
+from .library import (IMAGE_EXTS, KIND_FOLDER, SETTINGS_FILE, SOUND_EXTS, VIDEO_EXTS, GameFolder, Library, Settings,
+                      free_path, is_known_folder, safe_name)
+
+ALLOWED = IMAGE_EXTS | VIDEO_EXTS | SOUND_EXTS
+MAX_FILES, MAX_BYTES = 20_000, 4 * 1024 ** 3
+
+
+class ShareError(Exception):
+    """The message is shown to the teacher."""
+
+
+def save_game(game: GameFolder, target: Path) -> None:
+    """Write the whole game to a zip file.  Class lists are not part of a game, so no names go along."""
+    settings = asdict(game.settings) | {"student_class": ""}
+    handle, name = tempfile.mkstemp(prefix=".sharing-", suffix=".zip", dir=target.parent)
+    temp = Path(name)
+    try:
+        with open(handle, "wb") as stream, zipfile.ZipFile(stream, "w", zipfile.ZIP_STORED) as z:
+            z.writestr(f"{game.name}/{SETTINGS_FILE}", json.dumps(settings, indent=2, ensure_ascii=False))
+            for p in sorted(game.path.rglob("*")):
+                inside = p.relative_to(game.path)
+                if p.is_file() and p.suffix.lower() in ALLOWED and p.resolve() != target.resolve() \
+                        and not any(part.startswith(".") for part in inside.parts):
+                    z.write(p, f"{game.name}/{inside.as_posix()}")
+        temp.replace(target)
+    finally:
+        temp.unlink(missing_ok=True)
+
+
+class _Names:
+    """Gives every file and folder a name that Windows accepts too, without two becoming the same."""
+
+    def __init__(self):
+        self._new: dict[tuple[str, ...], str] = {}
+        self._taken: set[tuple[str, ...]] = set()
+
+    def path(self, parts: tuple[str, ...]) -> tuple[str, ...]:
+        out: tuple[str, ...] = ()
+        for i, part in enumerate(parts):
+            key = parts[:i + 1]
+            if key not in self._new:
+                p = PurePosixPath(part)
+                suffix = p.suffix if p.suffix.lower() in ALLOWED else ""
+                stem = safe_name(part[:len(part) - len(suffix)])
+                name, n = stem + suffix, 2
+                while (*out, name.casefold()) in self._taken:
+                    name, n = f"{stem} ({n}){suffix}", n + 1
+                self._new[key] = name
+                self._taken.add((*out, name.casefold()))
+            out += (self._new[key],)
+        return out
+
+
+def _parts(name: str) -> tuple[str, ...]:
+    return tuple(p for p in name.replace("\\", "/").split("/") if p not in ("", ".", ".."))
+
+
+def open_shared(library: Library, source: Path) -> GameFolder:
+    """Unpack a shared game into the library.  Only pictures, videos, sounds and the options are taken."""
+    try:
+        with zipfile.ZipFile(source) as z:
+            return _unpack(library, z, source.stem)
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, NotImplementedError, RuntimeError, EOFError) as err:
+        raise ShareError("This file is damaged, or it is not a shared game.") from err
+
+
+def _unpack(library: Library, z: zipfile.ZipFile, name: str) -> GameFolder:
+    entries = []
+    for info in z.infolist():
+        parts = _parts(info.filename)
+        if info.is_dir() or not parts or any(p.startswith((".", "__MACOSX")) for p in parts):
+            continue
+        if PurePosixPath(parts[-1]).suffix.lower() in ALLOWED or parts[-1] == SETTINGS_FILE:
+            entries.append((parts, info))
+    if len(entries) > MAX_FILES or sum(i.file_size for _, i in entries) > MAX_BYTES:
+        raise ShareError("This file is too large to be a game.")
+    tops = {parts[0] for parts, _ in entries}
+    if len(tops) == 1 and all(len(parts) > 1 for parts, _ in entries) and not is_known_folder(next(iter(tops))):
+        name = tops.pop()
+        entries = [(parts[1:], info) for parts, info in entries]
+
+    library.root.mkdir(parents=True, exist_ok=True)
+    temp = Path(tempfile.mkdtemp(prefix=".opening-", dir=library.root))
+    try:
+        names, settings = _Names(), Settings()
+        for parts, info in entries:
+            if parts == (SETTINGS_FILE,):
+                try:
+                    settings = Settings.from_dict(json.loads(z.read(info).decode("utf-8-sig")))
+                except ValueError:
+                    pass                # the pictures are still useful
+            elif parts[-1] != SETTINGS_FILE:
+                target = temp.joinpath(*names.path(parts))
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with z.open(info) as src, open(target, "wb") as dst:
+                    shutil.copyfileobj(src, dst)
+        game = GameFolder(temp)
+        game.settings = _renamed(settings, game, entries, names)
+        if not any(q.pictures for q in game.questions()):
+            raise ShareError("There is no game in this file. A game needs a question folder with pictures.")
+        game.save()
+        temp.chmod(0o755)               # mkdtemp makes it private
+        final = free_path(library.root, safe_name(name))
+        temp.rename(final)
+        return GameFolder(final)
+    finally:
+        shutil.rmtree(temp, ignore_errors=True)
+
+
+def _renamed(settings: Settings, game: GameFolder, entries, names: _Names) -> Settings:
+    """Let the options point to the new names, and keep the question text as it was written."""
+    root = game.path if game.folder("Questions") is None else game.folder("Questions")
+    skip = len(root.relative_to(game.path).parts)
+    questions, answers, effects = {}, {}, {}
+    kinds = {game.folder(folder): kind for kind, folder in KIND_FOLDER.items() if game.folder(folder)}
+    for parts, _ in entries:
+        new = names.path(parts)
+        kind = kinds.get(game.path / new[0])
+        if kind and len(parts) == 2:
+            old = settings.effects.get(f"{kind}/{parts[1]}")
+            if old:
+                effects[f"{kind}/{new[1]}"] = old
+        elif len(parts) > skip + 1 and (game.path.joinpath(*new[:skip]) == root):
+            before, after = parts[skip:], new[skip:]
+            saved = dict(settings.questions.get(before[0], {}))
+            if before[0] != after[0]:
+                saved.setdefault("text", before[0])
+            if saved:
+                questions[after[0]] = saved
+            old_key = "/".join(before)
+            if old_key in settings.answers:
+                answers["/".join(after)] = settings.answers[old_key]
+    settings.questions, settings.answers, settings.effects = questions, answers, effects
+    settings.student_class = ""
+    return settings

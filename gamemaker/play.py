@@ -11,9 +11,11 @@ from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLab
 
 from .editor import ClassListDialog
 from .engine import Game, Outcome, StudentPicker, Tile
-from .library import (BOARDS, BOXES, DEFAULT_ICON, GameFolder, Library, fill_sentence, hint_text, is_video, sound_for)
+from .library import (BOARDS, BOXES, DEFAULT_ICON, KOREAN, KOREAN_KEYS, SYLLABLES, GameFolder, Library, fill_sentence, hint_text,
+                      is_video, sound_for)
 from .sound import Sounds
 from .wheel import Wheel
+from .winner import Podium
 from .widgets import FitLabel, PictureView, Recording, Theme, TileButton, load_image
 
 TEAM_COLOURS = ["#e63946", "#1d6fd1", "#2a9d4a", "#e07b00", "#8338ec", "#0a9396"]
@@ -128,11 +130,12 @@ class PlayScreen(QWidget):
         QVBoxLayout(self.board_page).setContentsMargins(0, 6, 0, 0)
         self.question_page = self._build_question()
         self.effect_page = self._build_effect()
+        self.review_page = self._build_review()
         self.final_page, self.bets_page, self.judge_page = QWidget(), QWidget(), QWidget()
         for page in (self.final_page, self.bets_page, self.judge_page):
             QVBoxLayout(page)
         for page in (self.start_page, self.board_page, self.question_page, self.effect_page, self.bets_page,
-                     self.judge_page, self.final_page):
+                     self.judge_page, self.final_page, self.review_page):
             self.pages.addWidget(page)
         self._show(self.start_page)
         self._refresh_sound()
@@ -177,9 +180,11 @@ class PlayScreen(QWidget):
         playing = self.game is not None
         self.team_bar.setVisible(playing and self.game.jeopardy and page in (
             self.board_page, self.question_page, self.effect_page))
-        self.student_button.setVisible(playing and self.wheel is not None and page is not self.final_page)
+        self.student_button.setVisible(playing and self.wheel is not None and page not in (
+            self.final_page, self.review_page))
         self.undo_button.setVisible(playing)
-        self.end_button.setVisible(page is self.board_page and self.game.jeopardy)
+        self.end_button.setVisible(page is self.board_page and (
+            self.game.jeopardy or any(t.used for t in self.game.tiles)))
         self.pages.setCurrentWidget(page)
         self.setFocus()
         self._refresh_teams()
@@ -266,6 +271,9 @@ class PlayScreen(QWidget):
         grid.setColumnStretch(1, 1)
         self.start_button = big_button("Start game", "#2a9d4a", self.start, 26)
         grid.addWidget(self.start_button, 4, 0, 1, 2)
+        self.continue_button = big_button("Continue the last game", "#1d6fd1", self.resume, 18)
+        self.continue_button.setVisible(self._unfinished() is not None)
+        grid.addWidget(self.continue_button, 5, 0, 1, 2)
         layout.addWidget(box, 0, Qt.AlignHCenter)
         layout.addStretch(1)
         self._team_fields()
@@ -303,16 +311,35 @@ class PlayScreen(QWidget):
             self.folder.save()
         except OSError:
             pass   # a read-only folder can still be played
-        names = self.library.classes.get(s.student_class)
+        self._make_wheel(s.student_class)
+        self.new_game()
+
+    def _make_wheel(self, student_class: str) -> None:
+        names = self.library.classes.get(student_class)
         if self.wheel:
             self.wheel.deleteLater()
         self.wheel = Wheel(StudentPicker(names), self) if names else None
         if self.wheel:
             self.wheel.stopped.connect(lambda: self.sounds.play("reward"))
-        self.new_game()
+
+    def _unfinished(self) -> Game | None:
+        saved = self.folder.load_progress()
+        try:
+            return Game(self.folder, saved=saved) if saved else None
+        except ValueError:
+            return None
+
+    def resume(self) -> None:
+        game = self._unfinished()
+        if game:
+            self._make_wheel(self.class_choice.currentData() or "")
+            self._begin(game)
 
     def new_game(self) -> None:
-        self.game = Game(self.folder)
+        self._begin(Game(self.folder))
+
+    def _begin(self, game: Game) -> None:
+        self.game = game
         self.final_tile, self.final_done = None, False
         self._clear(self.team_row)
         self.cards = []
@@ -358,6 +385,8 @@ class PlayScreen(QWidget):
     def _show_board(self) -> None:
         self.timer.stop()
         self.outcome = None
+        if self.game.can_undo:         # something happened, so the game is worth keeping
+            self.folder.save_progress(self.game.state())
         layout = self.board_page.layout()
         self._clear(layout)
         host = QWidget()
@@ -480,11 +509,14 @@ class PlayScreen(QWidget):
             if self.folder.settings.recordings:
                 self.recording.play(self.tile.picture.sound)
 
-    def _set_answer(self, text: str) -> None:
-        """Show the answer, or a hint, inside the practice sentence if there is one."""
+    def _in_sentence(self, text: str) -> str:
+        """The answer, or a hint, inside the practice sentence if there is one."""
         if self.tile.sentence and self.folder.settings.sentences:
-            text = fill_sentence(self.tile.sentence, text)
-        self.answer_label.setText(text)
+            return fill_sentence(self.tile.sentence, text)
+        return text
+
+    def _set_answer(self, text: str) -> None:
+        self.answer_label.setText(self._in_sentence(text))
 
     def _hint(self):
         if not self._on(self.question_page) or not self.hint_button.isVisible() or not self.hint_button.isEnabled():
@@ -554,6 +586,7 @@ class PlayScreen(QWidget):
     def _stop_media(self):
         self.picture.show_picture(None)
         self.effect_picture.show_picture(None)
+        self.review_picture.show_picture(None)
         self.recording.stop()
 
     def _next_turn(self):
@@ -725,6 +758,8 @@ class PlayScreen(QWidget):
     # -------------------------------------------------------- final scores
     def _show_final(self):
         self.timer.stop()
+        if self.game.finished or self.final_done:
+            self.folder.save_progress(None)
         layout = self.final_page.layout()
         self._clear(layout)
         ranking = self.game.ranking()
@@ -732,21 +767,30 @@ class PlayScreen(QWidget):
         if not ranking:
             text = "Well done, everyone!"
         elif len(best) == 1:
-            text = f"{best[0].name} wins!"
+            text = f"Congratulations, {best[0].name}!"
         else:
             text = "It's a tie!"
-        layout.addWidget(FitLabel(text, "#ffffff", outline=True, biggest=130), 3)
-        place = 0
+        places = []
         for i, team in enumerate(ranking):
-            if i == 0 or team.score != ranking[i - 1].score:
-                place = i + 1
+            place = places[-1][0] if i and team.score == ranking[i - 1].score else i + 1
             colour = TEAM_COLOURS[next(n for n, t in enumerate(self.game.teams) if t is team)]
-            layout.addWidget(FitLabel(f"{place}.   {team.name}   {team.score}", "#ffffff", colour, biggest=54), 1)
-        layout.addStretch(1)
+            places.append((place, team.name, team.score, colour))
+        if ranking and self.folder.settings.winner_screen:
+            layout.addWidget(Podium(text, places[:3]), 9)
+            places = places[3:]
+        else:
+            layout.addWidget(FitLabel(text, "#ffffff", outline=True, biggest=130), 3)
+        for place, name, score, colour in places:
+            layout.addWidget(FitLabel(f"{place}.   {name}   {score}", "#ffffff", colour, biggest=54), 1)
+        if not self.folder.settings.winner_screen or not ranking:
+            layout.addStretch(1)
         row = QHBoxLayout()
         row.addStretch()
         if not self.game.finished:
             row.addWidget(big_button("Keep playing", "#1d6fd1", self._show_board))
+        if self.game.missed:
+            row.addWidget(big_button(f"Review missed pictures ({len(self.game.missed)})", "#5a4fcf",
+                                     lambda: self._show_review(0)))
         row.addWidget(big_button("Play again", "#2a9d4a", self.new_game))
         row.addWidget(big_button("Close", "#666666", self.close_game))
         row.addStretch()
@@ -754,9 +798,61 @@ class PlayScreen(QWidget):
         self.sounds.play("win")
         self._show(self.final_page)
 
+    # -------------------------------------------------------------- review
+    def _build_review(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(0, 6, 0, 0)
+        self.review_question = FitLabel("", self.theme.panel_text, self.theme.panel, biggest=80)
+        self.review_picture = PictureView("#ffffff")
+        self.review_answer = FitLabel("", self.theme.panel_text, self.theme.panel, biggest=80)
+        layout.addWidget(self.review_question, 2)
+        layout.addWidget(self.review_picture, 9)
+        layout.addWidget(self.review_answer, 2)
+        row = QHBoxLayout()
+        row.addWidget(big_button("Back to the scores", "#666666", self._leave_review, 16))
+        row.addStretch()
+        self.review_count = QLabel()
+        self.review_count.setStyleSheet("color:white;font-size:20px;font-weight:bold;background:rgba(0,0,0,.4);"
+                                        "border-radius:10px;padding:6px 14px")
+        self.review_back = big_button("◀", "#1d6fd1", lambda: self._show_review(self.review_index - 1))
+        self.review_next = big_button("▶", "#1d6fd1", lambda: self._show_review(self.review_index + 1))
+        self.review_back.setAccessibleName("Previous picture")
+        self.review_next.setAccessibleName("Next picture")
+        self.review_show = big_button("Show answer", "#2a9d4a", self._reveal_review)
+        for w in (self.review_count, self.review_back, self.review_show, self.review_next):
+            row.addWidget(w)
+        layout.addLayout(row)
+        return page
+
+    def _show_review(self, index: int):
+        missed = self.game.missed
+        self.review_index = min(max(index, 0), len(missed) - 1)
+        self.tile = missed[self.review_index]
+        self.recording.stop()
+        self.review_question.setText(self.tile.question)
+        self.review_picture.set_muted(not self.sounds.enabled)
+        self.review_picture.show_picture(self.tile.picture.path)
+        self.review_answer.setText(self._in_sentence(""))
+        self.review_show.setEnabled(bool(self.tile.picture.answer))
+        self.review_count.setText(f"{self.review_index + 1} of {len(missed)}")
+        self.review_back.setEnabled(self.review_index > 0)
+        self.review_next.setEnabled(self.review_index < len(missed) - 1)
+        self._show(self.review_page)
+
+    def _reveal_review(self):
+        self.review_answer.setText(self._in_sentence(self.tile.picture.answer))
+        self.review_show.setEnabled(False)
+        if self.folder.settings.recordings:
+            self.recording.play(self.tile.picture.sound)
+
+    def _leave_review(self):
+        self._stop_media()
+        self._show(self.final_page)
+
     # ------------------------------------------------------ student picker
     def _spin(self):
-        if self.wheel and self.game and not self._on(self.final_page):
+        if self.wheel and self.game and not self._on(self.final_page) and not self._on(self.review_page):
             self.wheel.open()
             self.wheel.spin()
 
@@ -779,8 +875,13 @@ class PlayScreen(QWidget):
 
     def _open_by_label(self, label: str) -> bool:
         if self.game and not self.game.jeopardy:
+            wanted = {label.upper()}
+            if any(tile.label in KOREAN + SYLLABLES for tile in self.game.tiles):
+                letter = KOREAN_KEYS.get(label.upper(), label)      # R is the key of ㄱ, in either input mode
+                wanted.add(letter)
+                wanted.update(s for c, s in zip(KOREAN, SYLLABLES) if c == letter)      # ㄱ also opens 가
             for tile in self.game.tiles:
-                if tile.label == label.upper() and not tile.used:
+                if tile.label in wanted and not tile.used:
                     self._open(tile)
                     return True
         return False
@@ -794,6 +895,11 @@ class PlayScreen(QWidget):
             self.start()
         elif page is self.question_page:
             self._reveal()
+        elif page is self.review_page:
+            if self.review_show.isEnabled():
+                self._reveal_review()
+            elif self.review_next.isEnabled():
+                self._show_review(self.review_index + 1)
         elif page is self.effect_page and self.outcome and self.outcome.done:
             self._next_turn()
 

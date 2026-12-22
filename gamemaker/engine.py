@@ -8,12 +8,13 @@ from __future__ import annotations
 
 import random
 import string
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
-from .library import JEOPARDY_POINTS, SPECIAL_ACTIONS, Effect, GameFolder, Picture, QuestionFolder
+from .library import JEOPARDY_POINTS, KOREAN, SPECIAL_ACTIONS, SYLLABLES, Effect, GameFolder, Picture, QuestionFolder
 
-MAX_LETTERS, MAX_NUMBERS = 26, 60
+ALPHABETS = {"letters": string.ascii_uppercase, "korean": KOREAN, "syllables": SYLLABLES}
+MAX_NUMBERS = 60
 AUTO_NUMBERS = 30
 CATEGORIES = 6
 
@@ -74,13 +75,18 @@ def describe(action: str, n: int) -> str:
 
 
 class Game:
-    def __init__(self, folder: GameFolder, seed=None):
+    def __init__(self, folder: GameFolder, seed=None, saved: dict | None = None):
+        """A new game, or with the result of state() a game that was not finished.
+
+        Raises ValueError when there is nothing left to play in the saved game.
+        """
         self.rng = random.Random(seed)
         self.settings = folder.settings
-        self.jeopardy = self.settings.board == "jeopardy"
+        self.folder = folder
+        self.jeopardy = (saved or {}).get("board", self.settings.board) == "jeopardy"
         self.teams = [Team(n) for n in self.settings.teams] if self.jeopardy else []
         self.categories: list[str] = []
-        self.tiles = self._deal(folder)
+        self.tiles = self._deal(folder) if saved is None else []
         self.effects = {k: folder.effects(k) for k in ("reward", "special", "bad")}
         self._bags: dict[str, list[Effect]] = {}
         self.current = 0          # whose turn it is
@@ -89,8 +95,11 @@ class Game:
         self.tile: Tile | None = None
         self.again = False
         self._history: list[tuple] = []
+        self.missed: list[Tile] = []        # answered wrong by somebody, for the review
         self.boxes: list[Effect] = []       # behind the three mystery boxes
         self._final_choices = [(q, pic) for q in folder.questions() if q.use for pic in q.pictures]
+        if saved is not None:
+            self._restore(saved)
 
     # -- board
     def _deal(self, folder: GameFolder) -> list[Tile]:
@@ -113,12 +122,12 @@ class Game:
         cards = [(q, pics[i]) for i in range(longest) for q, pics in groups if i < len(pics)]
         if not cards:
             return []
-        letters = self.settings.board == "letters"
-        limit = MAX_LETTERS if letters else MAX_NUMBERS
+        letters = ALPHABETS.get(self.settings.board, "")
+        limit = len(letters) if letters else MAX_NUMBERS
         count = min(self.settings.tiles or min(len(cards), limit if letters else AUTO_NUMBERS), limit)
         cards = [cards[i % len(cards)] for i in range(count)]
         self.rng.shuffle(cards)
-        labels = list(string.ascii_uppercase[:count]) if letters else [str(i + 1) for i in range(count)]
+        labels = list(letters[:count]) if letters else [str(i + 1) for i in range(count)]
         if self.settings.scramble:
             self.rng.shuffle(labels)
         return [self._tile(label, q, pic) for label, (q, pic) in zip(labels, cards)]
@@ -137,6 +146,39 @@ class Game:
         # A category without any points folder can still be played.
         return cells or dict(zip(JEOPARDY_POINTS, pictures))
 
+    # -- continue later
+    def state(self) -> dict:
+        """The game as it stands on the board, ready for json."""
+        return {"board": "jeopardy" if self.jeopardy else "other", "categories": self.categories,
+                "current": self.current, "teams": [asdict(t) for t in self.teams],
+                "missed": [self.tiles.index(t) for t in self.missed],
+                "tiles": [{"label": t.label, "picture": self.folder.key(t.picture.path), "value": t.value,
+                           "column": t.column, "row": t.row, "used": t.used} for t in self.tiles]}
+
+    def _restore(self, saved: dict) -> None:
+        found = {self.folder.key(pic.path): (q, pic) for q in self.folder.questions() for pic in q.pictures}
+        try:
+            self.categories = [str(c) for c in saved["categories"]]
+            self.teams = [Team(str(t["name"]), int(t["score"]), int(t["skip"])) for t in saved["teams"]]
+            self.current = self.answering = int(saved["current"])
+            tiles: list[Tile | None] = []
+            for t in saved["tiles"]:
+                question, picture = found.get(t["picture"], (None, None))
+                if question is None:        # the picture was removed in the meantime
+                    tiles.append(None)
+                    continue
+                tile = self._tile(str(t["label"]), question, picture, int(t["value"]), int(t["column"]), int(t["row"]))
+                tile.used = t["used"] is True
+                tiles.append(tile)
+            self.missed = [tiles[i] for i in saved["missed"] if tiles[i]]
+        except (KeyError, TypeError, IndexError, AttributeError) as err:
+            raise ValueError("The saved game cannot be read") from err
+        self.tiles = [t for t in tiles if t]
+        teams_fit = len(self.teams) in range(2, 7) and self.current in range(len(self.teams))
+        columns_fit = all(t.column in range(len(self.categories)) for t in self.tiles)
+        if self.finished or (self.jeopardy and not (teams_fit and columns_fit)) or (not self.jeopardy and self.teams):
+            raise ValueError("There is nothing left to play")
+
     @property
     def finished(self) -> bool:
         return all(t.used for t in self.tiles)
@@ -152,7 +194,8 @@ class Game:
 
     # -- undo
     def _remember(self) -> None:
-        self._history.append(([replace(t) for t in self.teams], self.current, [t.used for t in self.tiles]))
+        self._history.append(([replace(t) for t in self.teams], self.current, [t.used for t in self.tiles],
+                              list(self.missed)))
         del self._history[:-50]
 
     @property
@@ -162,7 +205,7 @@ class Game:
     def undo(self) -> None:
         """Back to the board as it was before the last question or score change."""
         if self._history:
-            self.teams, self.current, used = self._history.pop()
+            self.teams, self.current, used, self.missed = self._history.pop()
             for tile, u in zip(self.tiles, used):
                 tile.used = u
             self.tile, self.again, self.answering = None, False, self.current
@@ -189,6 +232,8 @@ class Game:
     def wrong(self) -> bool:
         """Returns True when another team may try the same question (Jeopardy)."""
         self.tried.add(self.answering)
+        if self.tile not in self.missed:
+            self.missed.append(self.tile)
         if not self.jeopardy:
             return False
         if self.settings.wrong_loses:

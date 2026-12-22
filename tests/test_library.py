@@ -249,3 +249,16 @@ def test_class_lists_are_saved(tmp_path):
     assert Library(tmp_path / "games", tmp_path / "c.json").classes == {"3B": ["Amy", "李明"]}
     (tmp_path / "c.json").write_text('{"classes": {"x": 3, "y": [1, "Bo"]}}')
     assert Library(tmp_path / "games", tmp_path / "c.json").classes == {"y": ["Bo"]}
+
+
+def test_korean_names_in_every_form(make_game):
+    import unicodedata
+    folder = make_game({"questionicon": ["ㄱ.png", "\u1102.png", "\u1161.png", "가.png", "각.png"],
+                        unicodedata.normalize("NFD", "Questions/이것은 무엇입니까"): [unicodedata.normalize("NFD", "호랑이.png")]})
+    named, unused = folder.icons()
+    assert set(named) == {"ㄱ", "ㄴ", "ㅏ", "가"} and [p.name for p in unused] == ["각.png"]
+    question = folder.questions()[0]
+    assert (question.text, question.pictures[0].answer) == ("이것은 무엇입니까", "호랑이")
+    sound = question.pictures[0].path.with_name("호랑이.mp3")
+    sound.write_bytes(b"x")
+    assert folder.questions()[0].pictures[0].sound == sound

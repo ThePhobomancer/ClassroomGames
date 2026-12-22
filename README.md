@@ -10,8 +10,9 @@ Turns folders of pictures and short videos into classroom games. It runs on Wind
 
 - **Windows:** double-click `ClassroomGameMaker.exe`. Nothing needs to be installed. The first time, Windows
   may show "Windows protected your PC", because the program is not signed. Click **More info**, then **Run anyway**.
-- **Linux:** double-click `ClassroomGameMaker`. If nothing happens, open its properties and allow it to run as a
-  program (or use `chmod +x ClassroomGameMaker`).
+- **Linux:** one file, `ClassroomGameMaker-Linux`, for Ubuntu 20.04 or newer and other systems of that age (glibc
+  2.31). After downloading, open its properties once and allow it to run as a program (or use
+  `chmod +x ClassroomGameMaker-Linux`). Then double-click it.
 - **From the source code:** `pip install -r requirements.txt`, then `python run.py`.
 
 Three sample games are made at the first start. Games are kept in `Documents/Classroom Games`. Each game is an
@@ -39,11 +40,16 @@ Unit 4 Transport/
 
 Recordings are optional sound files (MP3, WAV, M4A, OGG) beside the pictures: `by bus.mp3` goes with `by bus.png`,
 and `question.mp3` in a question folder is the question itself. A recording beside a reward or effect picture
-replaces its sound.
+replaces its sound. To make one with your microphone, click **+ Recording** under a picture and choose **Record now**.
 
 In `questionicon`, the picture named `default` is the normal look of every tile, with the letter or number written
 on it. A picture named after a letter or number (`A.png`, `7.png`) replaces that one. An option on the Question
 Icons page writes the letter or number on those pictures too.
+
+**Korean:** choose **Korean letters** (ㄱ to ㅎ, then ㅏ to ㅣ) or **Korean syllables** (가 to 하) as the board. Name your
+own pictures `ㄱ.png` or `가.png`. The keys of a Korean keyboard open the tiles, whether it is set to Korean or English.
+
+![Boards with Korean letters and with Korean syllables](docs/images/korean.png)
 
 In `mysterybox`, the picture named `default` is used for all three closed boxes. `1.png`, `2.png` and `3.png` give
 each box its own picture.
@@ -63,6 +69,17 @@ For **Jeopardy**, each folder is a category, with a folder for each number of po
 - Windows does not allow `?` in folder names. To show one, type it in the question box in the editor. A folder
   made on Linux with `?` in its name cannot be copied to Windows.
 - Answers and effects can also be changed in the editor, without renaming files.
+
+**Copied pictures** can be pasted into the editor with `Ctrl+V` or the **Paste picture** button.
+
+## Share a game, or print it
+
+- **Share:** on the list of games, choose **More**, then **Share as one file**. A colleague clicks **Open a shared
+  game** and picks that file. Your class lists are not in it.
+- **Print:** **Flashcards** in the editor makes a PDF with 2 to 12 pictures on each page: cards with the word below,
+  cards with the word on the back, or a worksheet with a line to write on.
+
+![Printed pages: a worksheet, and cards with pictures and words](docs/images/flashcards.png)
 
 ## Play
 
@@ -85,12 +102,19 @@ Extras, each with its own switch under Options:
 - **Final round** (Jeopardy): every team bets points on one last question, which was not on the board. A team that is
   behind can still bet as much as the best tile.
 
+**Winner screen** (Jeopardy): a podium with confetti, which can be switched off too.
+
+A game that was not finished can be continued: the start screen then has a **Continue the last game** button. At
+the end, **Review missed pictures** goes through the pictures that somebody got wrong.
+
 **Student picker:** add a class under **Class lists**, choose it on the start screen, and press **Pick a student**.
 Nobody is picked twice before everybody had a turn. The names stay on your computer.
 
 | Mystery boxes | Final round | Student picker |
 |---|---|---|
 | ![Three mystery boxes with their own pictures: a diamond, a gift and a crown](docs/images/mystery.png) | ![Three teams place their bets](docs/images/final-round.png) | ![A wheel with the names of students](docs/images/student-picker.png) |
+
+![The winner screen with a podium](docs/images/winner.png)
 
 Keys: a letter or number opens that tile, `Space` shows the answer, `C` correct, `X` wrong, `T` timer, `H` hint, `F2` pick a student,
 `Ctrl+Z` undo, `F11` full screen.
@@ -101,6 +125,7 @@ Keys: a letter or number opens that tile, `Space` shows the answer, `C` correct,
   `play.py` and `editor.py` are the screens.
 - Tests: `pip install pytest pillow`, then `python -m pytest`.
 - Build the double-click program: `pip install pyinstaller`, then `python tools/build.py` on the system you
-  want it for.
+  want it for. `tools/linux.Dockerfile` does it on Ubuntu 20.04, so that the result also runs on older systems.
 
-The sample pictures are Fluent Emoji by Microsoft, MIT License.
+The sample pictures are Fluent Emoji by Microsoft, MIT License. The Korean font is NanumGothic by
+Naver, SIL Open Font License; it is only used where the computer has no Korean font.

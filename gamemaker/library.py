@@ -35,6 +35,7 @@ import json
 import os
 import re
 import shutil
+import unicodedata
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
@@ -43,6 +44,7 @@ VIDEO_EXTS = {".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".wmv", ".mpg", "
 SOUND_EXTS = {".mp3", ".wav", ".ogg", ".m4a", ".aac", ".flac", ".opus", ".wma"}
 UNSUPPORTED_EXTS = {".heic", ".heif", ".avif", ".wmf", ".emf"}
 SETTINGS_FILE = "game.json"
+PROGRESS_FILE = ".unfinished-game.json"
 
 QUESTIONS, REWARDS, SPECIAL, BAD = "Questions", "Rewards", "Special Effects", "Bad Effects"
 ICONS = "questionicon"
@@ -59,7 +61,15 @@ _ALIASES = {
 }
 KIND_FOLDER = {"reward": REWARDS, "special": SPECIAL, "bad": BAD}
 
-BOARDS = {"letters": "Letters  A B C", "numbers": "Numbers  1 2 3", "jeopardy": "Jeopardy categories"}
+KOREAN = "ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎㅏㅑㅓㅕㅗㅛㅜㅠㅡㅣ"     # the 24 basic letters
+SYLLABLES = "가나다라마바사아자차카타파하"
+KOREAN_KEYS = dict(zip("RSEFAQTDWCZXVGKIJUHYNBML", KOREAN))      # where they are on a Korean keyboard
+# Some programs store a letter as the first or the middle part of a syllable, which looks the same.
+_KOREAN_PARTS = {unicodedata.normalize("NFKC", c): c for c in KOREAN}
+
+BOARDS = {"letters": "Letters  A B C", "korean": "Korean letters  ㄱ ㄴ ㄷ",
+          "syllables": "Korean syllables  가 나 다",
+          "numbers": "Numbers  1 2 3", "jeopardy": "Jeopardy categories"}
 
 JEOPARDY_POINTS = (200, 400, 600, 800, 1000)
 
@@ -96,6 +106,11 @@ _KEYWORDS = {
 }
 
 
+def is_known_folder(name: str) -> bool:
+    """True for the folders of a game, such as 'Questions' and 'Rewards'."""
+    return any(name.replace("_", " ").casefold() in names for names in _ALIASES.values())
+
+
 # ---------------------------------------------------------------- file names
 
 def natural_key(text: str):
@@ -119,6 +134,11 @@ def is_sound(path: Path) -> bool:
     return path.suffix.lower() in SOUND_EXTS and not path.name.startswith(".") and path.is_file()
 
 
+def fold(name: str) -> str:
+    """For comparing names.  Korean, or é, can be stored in two ways that look the same."""
+    return unicodedata.normalize("NFC", name).casefold()
+
+
 def sound_for(path: Path | None, name: str = "") -> Path | None:
     """The recording with the same name as a picture, such as cat.mp3 for cat.png.
 
@@ -129,7 +149,7 @@ def sound_for(path: Path | None, name: str = "") -> Path | None:
     folder, stem = (path, name) if name else (path.parent, path.stem)
     if not folder.is_dir():
         return None
-    return next((p for p in sorted(folder.iterdir()) if p.stem.casefold() == stem.casefold() and is_sound(p)), None)
+    return next((p for p in sorted(folder.iterdir()) if fold(p.stem) == fold(stem) and is_sound(p)), None)
 
 
 def list_media(folder: Path | None) -> list[Path]:
@@ -162,7 +182,7 @@ def answer_text(stem: str, siblings: list[str] | None = None) -> str:
     """File name -> answer, or '' when the name is not something a person typed."""
     if len(stem.strip()) > 1 and looks_automatic(stem):
         return ""
-    text = _COPY.sub("", stem)
+    text = _COPY.sub("", unicodedata.normalize("NFC", stem))
     numbered = re.fullmatch(r"(.*?[^\W\d])[_-]?\d+", text)  # cat1, cat2 / cat_1, cat_2
     if numbered and siblings:
         base = numbered[1].casefold()
@@ -199,12 +219,16 @@ def fill_sentence(sentence: str, answer: str) -> str:
 
 
 def icon_label(path: Path) -> str:
-    """'a.png' -> 'A', '07.png' -> '7', 'Default.png' -> 'default', and '' for any other name."""
+    """'a.png' -> 'A', 'ㄱ.png' -> 'ㄱ', '07.png' -> '7', 'Default.png' -> 'default', and '' for any other name."""
     stem = path.stem.strip()
     if stem.casefold() == DEFAULT_ICON:
         return DEFAULT_ICON
     if re.fullmatch(r"[A-Za-z]", stem):
         return stem.upper()
+    stem = unicodedata.normalize("NFC", stem)
+    stem = _KOREAN_PARTS.get(stem, stem)
+    if len(stem) == 1 and stem in KOREAN + SYLLABLES:
+        return stem
     return str(int(stem)) if re.fullmatch(r"0*[1-9][0-9]?", stem) else ""
 
 
@@ -258,6 +282,7 @@ class Settings:
     recordings: bool = True        # play recordings by themselves; the buttons are always there
     mystery: bool = True           # three closed boxes after every correct answer
     final_round: bool = True       # Jeopardy only
+    winner_screen: bool = True     # Jeopardy only: podium and confetti
     student_class: str = ""        # class list for the student picker, "" = no picker
     questions: dict = field(default_factory=dict)  # folder -> {"text", "sentence", "use"}
     answers: dict = field(default_factory=dict)    # "folder/file" -> str
@@ -346,6 +371,27 @@ class GameFolder:
         temp.write_text(json.dumps(asdict(self.settings), indent=2, ensure_ascii=False), encoding="utf-8")
         os.replace(temp, file)
 
+    # -- an unfinished game
+    def save_progress(self, state: dict | None) -> None:
+        """Keep the state of a game for later; None forgets it.  A read-only folder is no problem."""
+        file = self.path / PROGRESS_FILE
+        try:
+            if state is None:
+                file.unlink(missing_ok=True)
+            else:
+                temp = file.with_suffix(".tmp")
+                temp.write_text(json.dumps(state, ensure_ascii=False), encoding="utf-8")
+                os.replace(temp, file)
+        except OSError:
+            pass
+
+    def load_progress(self) -> dict | None:
+        try:
+            state = json.loads((self.path / PROGRESS_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        return state if isinstance(state, dict) else None
+
     # -- folders
     def folder(self, which: str) -> Path | None:
         if not self.path.is_dir():
@@ -388,7 +434,7 @@ class GameFolder:
             pictures = [Picture(p, self.settings.answers.get(self.key(p), answer_text(p.stem, stems)),
                                 sound_for(p), points)
                         for points, p in files]
-            out.append(QuestionFolder(d, text if isinstance(text, str) and text else d.name,
+            out.append(QuestionFolder(d, text if isinstance(text, str) and text else unicodedata.normalize("NFC", d.name),
                                       saved.get("use") is not False, pictures,
                                       saved["sentence"] if isinstance(saved.get("sentence"), str) else "",
                                       sound_for(d, "question")))
@@ -528,6 +574,14 @@ class GameFolder:
                 count += 1
         return count
 
+    def new_picture_path(self, folder: Path, name: str, question: bool) -> Path:
+        """Where to save a picture that has no file yet.  Keeps an answer with letters a file cannot have."""
+        name = " ".join(name.split()) or "picture"
+        path = free_path(folder, safe_name(name) + ".png")
+        if question and name != "picture" and answer_text(path.stem) != name:
+            self.settings.answers[self.key(path)] = name
+        return path
+
     @staticmethod
     def set_sound(folder: Path, stem: str, source: Path) -> None:
         """Use a sound file as the recording with this name, instead of an earlier one."""
@@ -598,7 +652,7 @@ class Library:
 
     def duplicate(self, game: GameFolder) -> GameFolder:
         target = free_path(self.root, game.name + " copy")
-        shutil.copytree(game.path, target)
+        shutil.copytree(game.path, target, ignore=shutil.ignore_patterns(PROGRESS_FILE))
         return GameFolder(target)
 
     def link(self, path: Path) -> GameFolder:

@@ -3,18 +3,16 @@ import wave
 
 import pytest
 from PySide6.QtTest import QTest
-from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtCore import QMimeData, Qt, QUrl
+from PySide6.QtGui import QColor, QImage
+from PySide6.QtWidgets import QApplication, QFileDialog, QInputDialog, QMessageBox
 
 from gamemaker.app import MainWindow
-from gamemaker.editor import ClassListDialog
+from gamemaker.editor import ClassListDialog, FlashcardDialog
+from gamemaker.flashcards import make_pdf, printable
 from gamemaker.library import GameFolder, Library
 from gamemaker.widgets import TileButton
-
-
-@pytest.fixture(scope="session")
-def app():
-    return QApplication.instance() or QApplication([])
+from gamemaker.winner import Podium
 
 
 @pytest.fixture
@@ -191,3 +189,141 @@ def test_editor(window, make_game, monkeypatch):
     for i in range(e.tabs.count()):
         e.tabs.setCurrentIndex(i)
         window.grab()
+
+
+@pytest.fixture
+def copied(app):
+    """Put a picture, or something else, on the clipboard."""
+    def put(image=True, text="", urls=()):
+        data = QMimeData()
+        if image:
+            picture = QImage(50, 40, QImage.Format_RGB32)
+            picture.fill(QColor("blue"))
+            data.setImageData(picture)
+        if text:
+            data.setText(text)
+        if urls:
+            data.setUrls([QUrl.fromLocalFile(str(u)) for u in urls])
+        QApplication.clipboard().setMimeData(data)
+    yield put
+    QApplication.clipboard().clear()
+
+
+def test_paste_into_a_question(window, make_game, copied, monkeypatch):
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("Is it a cat?", True))
+    g = make_game({"Questions/Pets/200": ["dog.png"]}, board="jeopardy")
+    g.save()
+    window.edit(g)
+    e = window.stack.currentWidget()
+    copied()
+    e.new_points.setValue(400)
+    QTest.keyClick(e.sentence_edit, Qt.Key_V, Qt.ControlModifier)      # also while the cursor is in a text box
+    q, = GameFolder(g.path).questions()
+    assert [(p.answer, p.points) for p in q.pictures] == [("dog", 200), ("Is it a cat?", 400)]
+    copied(text="hello")
+    QTest.keyClick(e.sentence_edit, Qt.Key_V, Qt.ControlModifier)
+    assert e.sentence_edit.text() == "hello" and e.game.picture_count() == 2
+
+
+def test_paste_on_the_other_pages(window, make_game, copied, monkeypatch):
+    names = iter(["Crown 4", "default", "2"])
+    monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: (next(names), True))
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: None)
+    g = make_game(PETS)
+    window.edit(g)
+    e = window.stack.currentWidget()
+    copied()
+    pages = [e.tabs.tabText(i) for i in range(e.tabs.count())]
+    for page in ("Rewards", "Question Icons", "Mystery Boxes", "Options"):
+        e.tabs.setCurrentIndex(pages.index(page))
+        e.paste()
+    g = GameFolder(g.path)
+    assert [x.amount for x in g.effects("reward")] == [4, 2]
+    assert set(g.icons()[0]) == {"default"} and set(g.icons("mysterybox")[0]) == {"2"}
+    e.tabs.setCurrentIndex(0)
+    copied(image=False, urls=[g.path / "Rewards/Star 2.png"])
+    e.paste()
+    assert len(e.game.questions()[0].pictures) == 2
+    copied(image=False, text="only text")
+    e.paste()
+
+
+@pytest.mark.parametrize("style, pages", [("word", 2), ("two_sided", 4), ("worksheet", 2)])
+def test_flashcards(app, make_game, tmp_path, style, pages):
+    g = make_game({"Questions/What is it": [f"thing {c}.png" for c in "abcde"]},
+                  questions={"What is it": {"sentence": "It is ___."}})
+    (g.path / "Questions/What is it/film.mp4").write_bytes(b"x")
+    cards = printable(g.questions())
+    assert len(cards) == 5
+    assert make_pdf(cards, tmp_path / "cards.pdf", style, 4) == pages
+    assert (tmp_path / "cards.pdf").read_bytes().startswith(b"%PDF")
+    with pytest.raises(OSError):
+        make_pdf(cards, tmp_path / "missing/cards.pdf")
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_winner_screen(window, make_game, on):
+    s = play(window, make_game(QUIZ), board="jeopardy", winner_screen=on, teams=list("ABCDE"))
+    for team, score in zip(s.game.teams, (100, 500, 500, 0, 300)):
+        team.score = score
+    s._show_final()
+    window.grab()
+    podium = s.final_page.findChild(Podium)
+    assert (podium is not None) is on
+    if on:
+        assert [(place, name) for place, name, _, _ in podium.teams] == [(1, "B"), (1, "C"), (3, "E")]
+        assert podium.timer.isActive()
+        s._show_board()
+        assert not podium.timer.isActive()
+
+
+def test_share_and_flashcards_from_the_screens(window, make_game, tmp_path, monkeypatch):
+    messages = []
+    monkeypatch.setattr(QMessageBox, "information", lambda *a: messages.append(a[1]))
+    monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: (str(tmp_path / "out"), ""))
+    monkeypatch.setattr("gamemaker.editor.open_folder", lambda p: messages.append(p.name))
+    window.home.share(make_game(PETS))
+    window.home.add_shared(tmp_path / "out.zip")
+    assert [g.name for g in window.library.games()] == ["Game"]
+    FlashcardDialog(window.library.games()[0])._save()
+    assert messages == ["Ready to share", "Game added", "out.pdf"]
+
+
+def test_continue_and_review(window, make_game):
+    folder = make_game({"Questions/What is it": ["cat.png", "dog.png", "owl.png"]})
+    s = play(window, folder)
+    assert not s.end_button.isVisible() and not s.continue_button.isVisibleTo(s.start_page)
+    s._open(s.game.tiles[0])
+    s._wrong()
+    word = s.game.missed[0].picture.answer
+    window.go_home()
+    window.play(GameFolder(folder.path))
+    s = window.stack.currentWidget()
+    assert s.continue_button.isVisible()
+    s.resume()
+    assert [t.used for t in s.game.tiles] == [True, False, False] and s.end_button.isVisible()
+    s._open(s.game.tiles[1])
+    s._wrong()
+    s._finish()
+    assert GameFolder(folder.path).load_progress()         # not finished yet, so still there
+    s._show_review(0)
+    assert s.review_answer.text() == "" and s.review_count.text() == "1 of 2"
+    s._key_next()
+    assert s.review_answer.text() == word
+    s._key_next()
+    assert s.review_count.text() == "2 of 2"
+    s._leave_review()
+    assert s.pages.currentWidget() is s.final_page
+    s._show_board()
+    s._open(s.game.tiles[2])
+    s._correct()
+    s._next_turn()
+    assert s.pages.currentWidget() is s.final_page and GameFolder(folder.path).load_progress() is None
+
+
+@pytest.mark.parametrize("board, key, label", [
+    ("korean", "r", "ㄱ"), ("korean", "ㄱ", "ㄱ"), ("korean", "C", "ㅊ"), ("syllables", "R", "가"), ("syllables", "ㅎ", "하")])
+def test_keys_on_a_korean_board(window, make_game, board, key, label):
+    s = play(window, make_game({"Questions/What is it": [f"{chr(97 + i)}x.png" for i in range(24)]}), board=board)
+    s._key(key, lambda: None)
+    assert s.tile.label == label and s.pages.currentWidget() is s.question_page

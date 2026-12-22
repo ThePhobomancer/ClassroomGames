@@ -9,7 +9,7 @@ import traceback
 from pathlib import Path
 
 from PySide6.QtCore import QStandardPaths, Qt
-from PySide6.QtGui import QColor, QIcon, QPainter, QPalette, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontDatabase, QIcon, QPainter, QPalette, QPixmap
 from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox, QStackedWidget
 
 from . import APP_NAME
@@ -33,6 +33,7 @@ QToolButton { padding: 6px 10px; }
 QToolButton::menu-indicator { image: none; }
 QPushButton:hover, QToolButton:hover { border-color: #1d6fd1; }
 QPushButton:focus, QToolButton:focus { border: 2px solid #1d6fd1; }
+QPushButton:disabled, QToolButton:disabled { color: #9aa7b5; background: #f1f4f7; }
 QPushButton[kind="primary"] { background: #1d6fd1; color: white; border-color: #1d6fd1; font-weight: bold; }
 QPushButton[kind="primary"]:hover { background: #155bb0; }
 QPushButton[kind="primary"]:disabled { background: #a9b8c9; border-color: #a9b8c9; }
@@ -44,6 +45,10 @@ QListWidget::item:selected { background: #d8e8fb; color: #1c2733; }
 QTabWidget::pane { border-top: 1px solid #d5dde6; }
 QTabBar::tab { padding: 9px 18px; }
 QTabBar::tab:selected { font-weight: bold; border-bottom: 3px solid #1d6fd1; }
+QScrollBar:vertical { background: #e6ebf1; width: 12px; border-radius: 6px; }
+QScrollBar:horizontal { background: #e6ebf1; height: 12px; border-radius: 6px; }
+QScrollBar::handle { background: #a9b8c9; border-radius: 6px; min-height: 30px; min-width: 30px; }
+QScrollBar::add-line, QScrollBar::sub-line { width: 0; height: 0; }
 QGroupBox { font-weight: bold; background: white; border: 1px solid #d5dde6; border-radius: 12px;
             margin-top: 26px; padding: 12px; }
 QGroupBox::title { subcontrol-origin: margin; left: 6px; top: 2px; }
@@ -148,10 +153,29 @@ class MainWindow(QMainWindow):
         super().closeEvent(event)
 
 
+def use_system_libraries() -> None:
+    """Sound players and other programs started from here need their own libraries, not those of the packed program."""
+    if sys.platform.startswith("linux") and getattr(sys, "frozen", False):
+        before = os.environ.pop("LD_LIBRARY_PATH_ORIG", None)
+        os.environ.pop("LD_LIBRARY_PATH", None)
+        if before:
+            os.environ["LD_LIBRARY_PATH"] = before
+
+
+def add_korean_font() -> None:
+    """Windows and most Linux systems can write Korean.  Where nothing can, use the font of the app."""
+    if not QFontDatabase.families(QFontDatabase.Korean):
+        font = QFontDatabase.addApplicationFont(str(Path(__file__).resolve().parent / "fonts" / "NanumGothicBold.ttf"))
+        usual = QFont().family()
+        QFont.insertSubstitutions(usual, [usual, *QFontDatabase.applicationFontFamilies(font)])
+
+
 def main() -> int:
+    use_system_libraries()
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setStyle("Fusion")
+    add_korean_font()
     app.setPalette(light_palette())
     app.setStyleSheet(STYLE)
     app.setWindowIcon(icon())
