@@ -1,0 +1,21 @@
+name: Check the published v0.1.0
+on:
+  push:
+    branches: [check-published-v0.1.0]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+      - run: pip install pillow
+      - run: gh release download v0.1.0 --pattern ClassroomGameMaker.exe
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - run: certutil -hashfile ClassroomGameMaker.exe SHA256
+      - run: python tools/check_start.py ClassroomGameMaker.exe
