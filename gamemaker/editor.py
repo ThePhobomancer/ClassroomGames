@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QListWidgetItem, QMenu, QMessageBox, QPushButton, QScrollArea, QSpinBox,
                                QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
-from .library import (BAD, BAD_ACTIONS, BOARDS, ICONS, IMAGE_EXTS, JEOPARDY_POINTS, KIND_FOLDER, REWARDS, SPECIAL, SPECIAL_ACTIONS, VIDEO_EXTS,
+from .library import (BAD, BAD_ACTIONS, BOARDS, DEFAULT_ICON, ICONS, IMAGE_EXTS, JEOPARDY_POINTS, KIND_FOLDER, REWARDS, SPECIAL, SPECIAL_ACTIONS, VIDEO_EXTS,
                       GameFolder, Library, icon_label, is_image, is_media,
                       points_of)
 from .widgets import THEMES, thumbnail
@@ -656,9 +656,9 @@ class EditorScreen(QWidget):
         page = QWidget()
         layout = QVBoxLayout(page)
         row = QHBoxLayout()
-        hint = QLabel("Your own pictures for the letter and number boards. A picture named “A” or “7” replaces that "
-                      "letter or number. A picture with any other name becomes the button, with the letter or "
-                      "number written on it.")
+        hint = QLabel("Your own pictures for the letter and number boards. The picture named “default” "
+                      "is the normal look of every tile, with the letter or number written on it. A picture named "
+                      "“A” or “7” replaces that letter or number.")
         hint.setObjectName("hint")
         hint.setWordWrap(True)
         row.addWidget(hint, 1)
@@ -680,13 +680,30 @@ class EditorScreen(QWidget):
                 return show_error(self, err)
             self._copy_into(folder, files)
 
+    def _make_default(self, path: Path):
+        try:
+            self.game.make_default_icon(path)
+        except OSError as err:
+            show_error(self, err)
+        QTimer.singleShot(0, self.refresh)
+
     def _show_icons(self):
-        named, general = self.game.icons()
+        named, unused = self.game.icons()
         cards = []
-        for path in sorted(named.values(), key=lambda p: (icon_label(p).isdigit(), icon_label(p).zfill(2))) + general:
+        order = sorted(named, key=lambda n: (n != DEFAULT_ICON, n.isdigit(), n.zfill(2)))
+        for path in [named[n] for n in order] + unused:
             card, layout = picture_card(path, self._remove_picture)
             label = icon_label(path)
-            layout.addWidget(QLabel(f"Replaces {label}" if label else "Button for the other tiles"))
+            if label == DEFAULT_ICON:
+                layout.addWidget(QLabel("Normal look of the tiles"))
+            elif label:
+                layout.addWidget(QLabel(f"Replaces {label}"))
+            else:
+                note = QLabel(f"“{path.name}” is not used")
+                note.setTextFormat(Qt.PlainText)
+                note.setWordWrap(True)
+                layout.addWidget(note)
+                layout.addWidget(button("Use as default", lambda p=path: self._make_default(p)))
             cards.append(card)
         self.icon_grid.set_cards(cards, "Drag pictures here, or click “Add pictures”. Without pictures, the board "
                                         "shows normal letters and numbers.")

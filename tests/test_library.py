@@ -169,12 +169,20 @@ def test_at_least_two_teams(make_game):
 
 
 def test_question_icons(make_game):
-    g = make_game({"Animals": ["cat.png"], "questionicon": ["a.png", "B.jpg", "07.png", "10.png", "ball.png", "0.png"]})
-    named, general = g.icons()
-    assert {k: p.name for k, p in named.items()} == {"A": "a.png", "B": "B.jpg", "7": "07.png", "10": "10.png"}
-    assert [p.name for p in general] == ["0.png", "ball.png"]
+    g = make_game({"Animals": ["cat.png"], "questionicon": ["a.png", "B.jpg", "07.png", "10.png", "Default.gif", "ball.png", "0.png"]})
+    named, unused = g.icons()
+    assert {k: p.name for k, p in named.items()} == {"A": "a.png", "B": "B.jpg", "7": "07.png", "10": "10.png",
+                                                      "default": "Default.gif"}
+    assert [p.name for p in unused] == ["0.png", "ball.png"]
     assert [q.text for q in g.questions()] == ["Animals"]      # the icons are not a question
     assert make_game({"Animals": ["cat.png"]}, name="Plain").icons() == ({}, [])
+
+
+def test_choosing_another_default_icon(make_game):
+    g = make_game({"questionicon": ["default.png", "ball.jpg"]})
+    g.make_default_icon(g.path / "questionicon/ball.jpg")
+    named, unused = g.icons()
+    assert named["default"].name == "default.jpg" and [p.name for p in unused] == ["old default.png"]
 
 
 def test_new_games_have_a_questionicon_folder(tmp_path):

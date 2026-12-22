@@ -13,7 +13,7 @@ A game is an ordinary folder:
         background.jpg      <- optional
         questionicon/       <- optional pictures for the letters and numbers
         A.png               replaces the letter A
-        ball.png            any other name: the button behind the letters
+        default.png         the button for all other letters and numbers
 
 In a Jeopardy game each question folder is a category, and the pictures are in
 folders named after their points:
@@ -40,6 +40,7 @@ SETTINGS_FILE = "game.json"
 
 QUESTIONS, REWARDS, SPECIAL, BAD = "Questions", "Rewards", "Special Effects", "Bad Effects"
 ICONS = "questionicon"
+DEFAULT_ICON = "default"
 _ALIASES = {
     QUESTIONS: {"questions", "question", "question images"},
     REWARDS: {"rewards", "reward", "reward images"},
@@ -149,8 +150,10 @@ def answer_text(stem: str, siblings: list[str] | None = None) -> str:
 
 
 def icon_label(path: Path) -> str:
-    """'a.png' -> 'A', '07.png' -> '7', and '' for a picture that fits any tile."""
+    """'a.png' -> 'A', '07.png' -> '7', 'Default.png' -> 'default', and '' for any other name."""
     stem = path.stem.strip()
+    if stem.casefold() == DEFAULT_ICON:
+        return DEFAULT_ICON
     if re.fullmatch(r"[A-Za-z]", stem):
         return stem.upper()
     return str(int(stem)) if re.fullmatch(r"0*[1-9][0-9]?", stem) else ""
@@ -351,15 +354,22 @@ class GameFolder:
         return next((p for p in list_images(self.path) if p.stem.casefold() == stem), None)
 
     def icons(self) -> tuple[dict[str, Path], list[Path]]:
-        """Pictures for the board: by letter or number, and those for any tile."""
-        named, general = {}, []
+        """Pictures for the board by letter, number or 'default', and those with a name that is not used."""
+        named, unused = {}, []
         for p in list_images(self.folder(ICONS)):
             label = icon_label(p)
             if label:
                 named.setdefault(label, p)
             else:
-                general.append(p)
-        return named, general
+                unused.append(p)
+        return named, unused
+
+    def make_default_icon(self, picture: Path) -> None:
+        """Rename a picture to 'default'; an earlier default is kept under another name."""
+        for old in list_images(picture.parent):
+            if icon_label(old) == DEFAULT_ICON and old != picture:
+                old.rename(free_path(old.parent, "old default" + old.suffix))
+        picture.rename(picture.with_name(DEFAULT_ICON + picture.suffix))
 
     def cover(self) -> Path | None:
         return self.extra_image("cover") or next(

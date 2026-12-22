@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLab
                                QSizePolicy, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
 from .engine import Game, Outcome, Tile
-from .library import BOARDS, GameFolder, is_video
+from .library import BOARDS, DEFAULT_ICON, GameFolder, is_video
 from .sound import Sounds
 from .widgets import FitLabel, PictureView, Theme, TileButton, load_image
 
@@ -329,11 +329,11 @@ class PlayScreen(QWidget):
                 grid.setColumnStretch(i, 1)
             for i in range(math.ceil(len(tiles) / columns)):
                 grid.setRowStretch(i, 1)
-        named, general = ({}, []) if self.game.jeopardy else self.folder.icons()
+        icons = {} if self.game.jeopardy else self.folder.icons()[0]
         for i, tile in enumerate(tiles):
-            own = named.get(tile.label)
-            image = own or (general[i % len(general)] if general else None)
-            b = TileButton(tile.label, self.theme, image, show_label=own is None, square=self.game.jeopardy)
+            own = icons.get(tile.label)     # replaces the letter; the default picture goes behind it
+            b = TileButton(tile.label, self.theme, own or icons.get(DEFAULT_ICON), show_label=own is None,
+                           square=self.game.jeopardy)
             b.setEnabled(not tile.used)
             b.clicked.connect(lambda _=False, t=tile: self._open(t))
             if self.game.jeopardy:

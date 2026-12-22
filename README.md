@@ -27,11 +27,11 @@ Unit 4 Transport/
     Rewards/            Coin 3.png     a number sets the points
     Special Effects/    Steal 2.png    a word such as steal, swap, battle or double sets the effect
     Bad Effects/        Bomb 3.png
-    questionicon/       A.png  B.png   optional pictures for the letters and numbers
+    questionicon/       default.png  A.png   optional pictures for the letters and numbers
 ```
 
-A picture in `questionicon` named after a letter or number (`A.png`, `7.png`) replaces it on the board. A picture
-with any other name (`ball.png`) becomes the button for the other tiles, with the letter or number written on it.
+In `questionicon`, the picture named `default` is the normal look of every tile, with the letter or number written
+on it. A picture named after a letter or number (`A.png`, `7.png`) replaces that one completely.
 
 For **Jeopardy**, each folder is a category, with a folder for each number of points:
 

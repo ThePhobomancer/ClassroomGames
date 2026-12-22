@@ -102,7 +102,7 @@ def main():
                 draw(icons, name, target / f"{title}.png")
         (OUT / game / "questionicon").mkdir()
         if settings["board"] == "numbers":
-            draw(icons, "balloon", OUT / game / "questionicon/balloon.png")
+            draw(icons, "balloon", OUT / game / "questionicon/default.png")
         (OUT / game / "game.json").write_text(json.dumps(settings, indent=2), encoding="utf-8")
     with tempfile.TemporaryDirectory() as tmp:
         animate(icons, Path(tmp))
