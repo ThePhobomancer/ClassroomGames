@@ -1,0 +1,9 @@
+{
+  "board": "jeopardy",
+  "theme": "Quiz show",
+  "teams": [
+    "Team 1",
+    "Team 2",
+    "Team 3"
+  ]
+}

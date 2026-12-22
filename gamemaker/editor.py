@@ -1,0 +1,738 @@
+"""The teacher's screens: the list of games and the game editor."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from PySide6.QtCore import QFile, QSize, Qt, QTimer, QUrl, Signal
+from PySide6.QtGui import QDesktopServices, QIcon
+from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QFrame,
+                               QGridLayout, QGroupBox, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QListWidget,
+                               QListWidgetItem, QMenu, QMessageBox, QPushButton, QScrollArea, QSpinBox,
+                               QTabWidget, QToolButton, QVBoxLayout, QWidget)
+
+from .library import (BAD, BAD_ACTIONS, BOARDS, IMAGE_EXTS, JEOPARDY_POINTS, KIND_FOLDER, REWARDS, SPECIAL, SPECIAL_ACTIONS, VIDEO_EXTS,
+                      GameFolder, Library, is_image, is_media, points_of)
+from .widgets import THEMES, thumbnail
+
+
+
+def _filter(title: str, extensions: set[str]) -> str:
+    return f"{title} (" + " ".join(f"*{e} *{e.upper()}" for e in sorted(extensions)) + ")"
+
+
+PICTURE_FILTER = _filter("Pictures", IMAGE_EXTS)
+MEDIA_FILTER = _filter("Pictures and videos", IMAGE_EXTS | VIDEO_EXTS)
+NO_AMOUNT = {"swap", "double", "mystery", "half", "zero", "skip"}
+
+
+def button(text: str, slot, kind: str = "", tip: str = "") -> QPushButton:
+    b = QPushButton(text)
+    b.setProperty("kind", kind)
+    b.setToolTip(tip)
+    b.setCursor(Qt.PointingHandCursor)
+    b.clicked.connect(lambda: slot())
+    return b
+
+
+def clear(layout) -> None:
+    while layout.count():
+        item = layout.takeAt(0)
+        if item.widget():
+            item.widget().hide()
+            item.widget().deleteLater()
+        elif item.layout():
+            clear(item.layout())
+
+
+def open_folder(path: Path) -> None:
+    QDesktopServices.openUrl(QUrl.fromLocalFile(str(path)))
+
+
+def to_trash(parent: QWidget, path: Path, what: str) -> bool:
+    """Ask, then move to the recycle bin.  Never deletes for good."""
+    if QMessageBox.question(parent, "Move to recycle bin", f"Move {what} to the recycle bin?") != QMessageBox.Yes:
+        return False
+    if QFile.moveToTrash(str(path)):
+        return True
+    QMessageBox.warning(parent, "Not removed", "This folder has no recycle bin, so nothing was removed. "
+                                               f"You can delete it yourself:\n{path}")
+    return False
+
+
+def show_error(parent: QWidget, err: Exception) -> None:
+    QMessageBox.warning(parent, "That did not work", str(err))
+
+
+# ----------------------------------------------------------------- home
+
+class NewGameDialog(QDialog):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("New game")
+        form = QFormLayout(self)
+        self.name = QLineEdit()
+        self.name.setPlaceholderText("For example: Unit 4 Transport")
+        self.board = QComboBox()
+        for key, label in BOARDS.items():
+            self.board.addItem(label, key)
+        form.addRow("Name", self.name)
+        form.addRow("Board", self.board)
+        box = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        box.button(QDialogButtonBox.Ok).setText("Create")
+        box.accepted.connect(self.accept)
+        box.rejected.connect(self.reject)
+        self.name.textChanged.connect(lambda t: box.button(QDialogButtonBox.Ok).setEnabled(bool(t.strip())))
+        box.button(QDialogButtonBox.Ok).setEnabled(False)
+        form.addRow(box)
+        self.setMinimumWidth(420)
+
+
+class HomeScreen(QWidget):
+    play = Signal(object)
+    edit = Signal(object)
+
+    def __init__(self, library: Library):
+        super().__init__()
+        self.library = library
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 18, 24, 18)
+        head = QHBoxLayout()
+        title = QLabel("My games")
+        title.setObjectName("h1")
+        head.addWidget(title)
+        head.addStretch()
+        head.addWidget(button("Open a game folder…", self.link, tip="Use a game that is stored somewhere else, "
+                                                                    "such as a USB stick"))
+        head.addWidget(button("+ New game", self.create, "primary"))
+        layout.addLayout(head)
+        self.where = QLabel()
+        self.where.setTextFormat(Qt.PlainText)
+        self.where.setObjectName("hint")
+        row = QHBoxLayout()
+        row.addWidget(self.where)
+        row.addWidget(button("Change…", self.change_root, "link"))
+        row.addStretch()
+        layout.addLayout(row)
+        area = QScrollArea(widgetResizable=True)
+        area.setFrameShape(QFrame.NoFrame)
+        host = QWidget()
+        self.grid = QGridLayout(host)
+        self.grid.setSpacing(16)
+        self.grid.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        area.setWidget(host)
+        layout.addWidget(area, 1)
+        self.columns = 3
+        self.refresh()
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        columns = max(1, (self.width() - 60) // 306)
+        if columns != self.columns:
+            self.columns = columns
+            self.refresh()
+
+    def refresh(self) -> None:
+        clear(self.grid)
+        self.where.setText(f"Games are kept in {self.library.root}")
+        try:
+            games = self.library.games()
+        except OSError as err:
+            games = []
+            self.where.setText(f"This folder cannot be read: {err}")
+        for i, game in enumerate(games):
+            self.grid.addWidget(self._card(game), i // self.columns, i % self.columns)
+        if not games:
+            self.grid.addWidget(QLabel("No games here yet. Click “New game” to make the first one."), 0, 0)
+
+    def _card(self, game: GameFolder) -> QWidget:
+        card = QFrame()
+        card.setObjectName("card")
+        card.setFixedSize(290, 268)
+        layout = QVBoxLayout(card)
+        picture = QLabel(alignment=Qt.AlignCenter)
+        picture.setFixedHeight(130)
+        picture.setPixmap(thumbnail(game.cover(), 250, 126))
+        name = QLabel(game.name)
+        name.setTextFormat(Qt.PlainText)
+        name.setObjectName("h2")
+        name.setWordWrap(True)
+        count = game.picture_count()
+        info = QLabel(f"{BOARDS[game.settings.board]}  ·  {count} picture{'' if count == 1 else 's'}")
+        info.setObjectName("hint")
+        row = QHBoxLayout()
+        go = button("▶ Play", lambda: self.play.emit(game), "primary")
+        go.setEnabled(count > 0)
+        more = QToolButton()
+        more.setText("More")
+        more.setPopupMode(QToolButton.InstantPopup)
+        menu = QMenu(more)
+        menu.addAction("Open the folder", lambda: open_folder(game.path))
+        menu.addAction("Make a copy", lambda: self.duplicate(game))
+        if game.path in self.library.linked:
+            menu.addAction("Remove from this list", lambda: self.unlink(game))
+        else:
+            menu.addAction("Move to recycle bin…", lambda: self.remove(game))
+        more.setMenu(menu)
+        row.addWidget(go, 1)
+        row.addWidget(button("Edit", lambda: self.edit.emit(game)))
+        row.addWidget(more)
+        for w in (picture, name, info):
+            layout.addWidget(w)
+        layout.addStretch()
+        layout.addLayout(row)
+        return card
+
+    def create(self):
+        dialog = NewGameDialog(self)
+        if dialog.exec():
+            try:
+                game = self.library.create(dialog.name.text(), dialog.board.currentData())
+            except OSError as err:
+                return show_error(self, err)
+            self.edit.emit(game)
+
+    def link(self):
+        path = QFileDialog.getExistingDirectory(self, "Choose the folder of a game", str(self.library.root))
+        if path:
+            game = self.library.link(Path(path))
+            self.refresh()
+            if not game.picture_count():
+                QMessageBox.information(self, "No question pictures yet",
+                                        "This folder has no question folders with pictures in it. "
+                                        "Click Edit to add some.")
+
+    def unlink(self, game):
+        self.library.unlink(game.path)
+        self.refresh()
+
+    def duplicate(self, game):
+        try:
+            self.library.duplicate(game)
+        except OSError as err:
+            show_error(self, err)
+        self.refresh()
+
+    def remove(self, game):
+        if to_trash(self, game.path, f"the game “{game.name}” and all its pictures"):
+            self.refresh()
+
+    def change_root(self):
+        path = QFileDialog.getExistingDirectory(self, "Choose where your games are kept", str(self.library.root))
+        if path:
+            self.library.root = Path(path)
+            self.library.save()
+            self.refresh()
+
+
+# --------------------------------------------------------------- editor
+
+class PictureGrid(QScrollArea):
+    """Cards for the pictures in one folder.  Pictures and folders can be dropped on it."""
+    dropped = Signal(list)
+
+    def __init__(self):
+        super().__init__(widgetResizable=True)
+        self.setFrameShape(QFrame.NoFrame)
+        self.setAcceptDrops(True)
+        host = QWidget()
+        self.grid = QGridLayout(host)
+        self.grid.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        self.setWidget(host)
+        self.cards: list[QWidget] = []
+        self.columns = 0
+
+    def set_cards(self, cards: list[QWidget], empty: str) -> None:
+        clear(self.grid)
+        if not cards:
+            note = QLabel(empty)
+            note.setObjectName("hint")
+            note.setWordWrap(True)
+            note.setMinimumWidth(420)
+            self.grid.addWidget(note, 0, 0)
+        self.cards = cards
+        self._place()
+
+    def _place(self):
+        self.columns = max(1, (self.viewport().width() - 12) // 206)
+        for i, card in enumerate(self.cards):
+            self.grid.addWidget(card, i // self.columns, i % self.columns)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if self.cards and max(1, (self.viewport().width() - 12) // 206) != self.columns:
+            self._place()
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+
+    dragMoveEvent = dragEnterEvent
+
+    def dropEvent(self, event):
+        self.dropped.emit([Path(u.toLocalFile()) for u in event.mimeData().urls() if u.isLocalFile()])
+        event.acceptProposedAction()
+
+
+def picture_card(path: Path, on_remove) -> tuple[QFrame, QVBoxLayout]:
+    card = QFrame()
+    card.setObjectName("card")
+    card.setFixedWidth(196)
+    layout = QVBoxLayout(card)
+    layout.setContentsMargins(8, 8, 8, 8)
+    image = QLabel(alignment=Qt.AlignCenter)
+    image.setFixedHeight(110)
+    pix = thumbnail(path, 176, 106)
+    image.setText("Cannot be opened") if pix.isNull() else image.setPixmap(pix)
+    image.setToolTip(path.name)
+    layout.addWidget(image)
+    remove = QToolButton(card)
+    remove.setObjectName("remove")
+    remove.setText("✕")
+    remove.setToolTip("Move to recycle bin")
+    remove.setAccessibleName(f"Remove {path.name}")
+    remove.setFixedSize(24, 24)
+    remove.move(165, 5)
+    remove.clicked.connect(lambda: on_remove(path))
+    return card, layout
+
+
+class EditorScreen(QWidget):
+    closed = Signal()
+    play = Signal(object)
+
+    def __init__(self, game: GameFolder):
+        super().__init__()
+        self.game = game
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(24, 18, 24, 18)
+        head = QHBoxLayout()
+        head.addWidget(button("← My games", self.closed.emit))
+        title = QLabel(game.name)
+        title.setTextFormat(Qt.PlainText)
+        title.setObjectName("h1")
+        head.addWidget(title)
+        head.addStretch()
+        head.addWidget(button("Open the folder", lambda: open_folder(game.path)))
+        head.addWidget(button("Refresh", self.refresh, tip="Look again after changing files yourself"))
+        self.play_button = button("▶ Play", lambda: self.play.emit(self.game), "primary")
+        head.addWidget(self.play_button)
+        layout.addLayout(head)
+        self.notice = QLabel()
+        self.notice.setTextFormat(Qt.PlainText)
+        self.notice.setObjectName("notice")
+        self.notice.setWordWrap(True)
+        layout.addWidget(self.notice)
+        self.tabs = QTabWidget()
+        self.tabs.addTab(self._questions_tab(), "Questions")
+        self.effect_grids: dict[str, PictureGrid] = {}
+        for kind, label, text in (
+                ("reward", REWARDS, "Shown after a correct answer. A number in the file name sets the points: "
+                                    "“Star 3.png” gives 3."),
+                ("special", SPECIAL, "Surprises such as swapping or stealing points."),
+                ("bad", BAD, "Bombs and other bad luck.")):
+            self.tabs.addTab(self._effects_tab(kind, text), label)
+        self.tabs.addTab(self._options_tab(), "Options")
+        layout.addWidget(self.tabs, 1)
+        self.refresh()
+
+    # -- common
+    def save(self) -> None:
+        try:
+            self.game.save()
+        except OSError as err:
+            show_error(self, err)
+
+    def refresh(self) -> None:
+        keep = self.list.currentRow()
+        self.list.blockSignals(True)
+        self.list.clear()
+        self.questions = self.game.questions()
+        for q in self.questions:
+            item = QListWidgetItem(f"{q.text}  ({len(q.pictures)})")
+            item.setFlags(item.flags() | Qt.ItemIsUserCheckable)
+            item.setCheckState(Qt.Checked if q.use else Qt.Unchecked)
+            item.setData(Qt.UserRole, str(q.path))
+            if q.pictures:
+                item.setIcon(QIcon(thumbnail(q.pictures[0].path, 40, 40)))
+            self.list.addItem(item)
+        self.list.setCurrentRow(min(max(keep, 0), self.list.count() - 1))
+        self.list.blockSignals(False)
+        self._show_question()
+        for kind in self.effect_grids:
+            self._show_effects(kind)
+        self._check()
+
+    def _check(self):
+        problems = self.game.problems()
+        self.notice.setText("\n".join(problems))
+        self.notice.setVisible(bool(problems))
+        self.play_button.setEnabled(self.game.picture_count() > 0)
+
+    def _remove_picture(self, path: Path):
+        if to_trash(self, path, f"“{path.name}”"):
+            self.refresh()
+
+    def _pick_files(self) -> list[str]:
+        return QFileDialog.getOpenFileNames(self, "Choose pictures or videos", "", MEDIA_FILTER)[0]
+
+    # -- questions
+    def _questions_tab(self) -> QWidget:
+        page = QWidget()
+        row = QHBoxLayout(page)
+        left = QVBoxLayout()
+        self.list = QListWidget()
+        self.list.setIconSize(QSize(40, 40))
+        self.list.setFixedWidth(320)
+        self.list.setWordWrap(True)
+        self.list.currentRowChanged.connect(lambda _: self._show_question())
+        self.list.itemChanged.connect(self._ticked)
+        left.addWidget(self.list, 1)
+        self.new_button = button("+ New question", self.new_question, "primary")
+        left.addWidget(self.new_button)
+        left.addWidget(button("Add folders of pictures…", self.import_folder,
+                              tip="The folder name becomes the question. The pictures are copied."))
+        row.addLayout(left)
+        self.right = QWidget()
+        right = QVBoxLayout(self.right)
+        right.setContentsMargins(8, 0, 0, 0)
+        form = QHBoxLayout()
+        self.question_label = QLabel("Question")
+        form.addWidget(self.question_label)
+        self.question_edit = QLineEdit()
+        self.question_edit.editingFinished.connect(self._question_changed)
+        form.addWidget(self.question_edit, 1)
+        form.addWidget(button("Add pictures…", self.add_pictures, "primary"))
+        form.addWidget(button("Remove", self.remove_question, tip="Move this question to the recycle bin"))
+        right.addLayout(form)
+        self.points_row = QWidget()
+        points = QHBoxLayout(self.points_row)
+        points.setContentsMargins(0, 0, 0, 0)
+        points.addWidget(QLabel("New pictures are worth"))
+        self.new_points = QSpinBox(minimum=0, maximum=99999, singleStep=100, value=JEOPARDY_POINTS[0])
+        self.new_points.setSpecialValueText("No points yet")
+        self.new_points.setSuffix(" points")
+        points.addWidget(self.new_points)
+        points.addWidget(QLabel("They go into a folder with that name."))
+        points.addStretch()
+        right.addWidget(self.points_row)
+        hint = QLabel("The text under a picture is the possible answer, taken from the file name. "
+                      "Leave it empty to show no answer.")
+        hint.setObjectName("hint")
+        right.addWidget(hint)
+        self.picture_grid = PictureGrid()
+        self.picture_grid.dropped.connect(self.drop_on_questions)
+        right.addWidget(self.picture_grid, 1)
+        row.addWidget(self.right, 1)
+        return page
+
+    def _current(self):
+        i = self.list.currentRow()
+        return self.questions[i] if 0 <= i < len(self.questions) else None
+
+    def _show_question(self):
+        q = self._current()
+        self.question_edit.setText(q.text if q else "")
+        self.question_edit.setEnabled(q is not None)
+        jeopardy = self.game.settings.board == "jeopardy"
+        self.question_label.setText("Category" if jeopardy else "Question")
+        self.new_button.setText("+ New category" if jeopardy else "+ New question")
+        self.points_row.setVisible(jeopardy)
+        cards = []
+        for pic in q.pictures if q else []:
+            card, layout = picture_card(pic.path, self._remove_picture)
+            edit = QLineEdit(pic.answer)
+            edit.setPlaceholderText("No answer")
+            edit.setAccessibleName(f"Answer for {pic.path.name}")
+            edit.editingFinished.connect(lambda e=edit, p=pic: self._answer_changed(p, e.text().strip()))
+            layout.addWidget(edit)
+            if jeopardy:
+                value = self._points_box(q, pic.points)
+                value.setAccessibleName(f"Points for {pic.path.name}")
+                value.currentIndexChanged.connect(
+                    lambda _, c=value, p=pic: self._points_changed(q, p, c.currentData()))
+                layout.addWidget(value)
+            cards.append(card)
+        self.picture_grid.set_cards(cards, "Drag pictures or short videos here, or click “Add pictures”." if q else
+                                    "Click “New question” to begin, or drag folders of pictures here.")
+
+    @staticmethod
+    def _points_box(q, selected: int) -> QComboBox:
+        box = QComboBox()
+        box.addItem("No points yet", 0)
+        for v in sorted({*JEOPARDY_POINTS, *(p.points for p in q.pictures if p.points)}):
+            box.addItem(f"{v} points", v)
+        box.setCurrentIndex(box.findData(selected))
+        return box
+
+    def _answer_changed(self, picture, text):
+        if text != picture.answer:
+            picture.answer = text
+            self.game.settings.answers[self.game.key(picture.path)] = text
+            self.save()
+
+    def _points_changed(self, q, picture, points):
+        try:
+            self.game.set_points(q, picture, points)
+        except OSError as err:
+            show_error(self, err)
+        QTimer.singleShot(0, self.refresh)   # after the box that was clicked is finished
+
+    def _question_changed(self):
+        q, text = self._current(), self.question_edit.text().strip()
+        if q and text and text != q.text:
+            q.text = text
+            self.game.settings.questions.setdefault(q.path.name, {})["text"] = text
+            self.save()
+            self.list.blockSignals(True)
+            self.list.currentItem().setText(f"{text}  ({len(q.pictures)})")
+            self.list.blockSignals(False)
+
+    def _ticked(self, item):
+        q = self.questions[self.list.row(item)]
+        use = item.checkState() == Qt.Checked
+        if use != q.use:
+            q.use = use
+            self.game.settings.questions.setdefault(q.path.name, {})["use"] = use
+            self.save()
+            self._check()
+
+    def new_question(self):
+        text, ok = QInputDialog.getText(self, "New question", "Category:" if self.game.settings.board == "jeopardy" else "Question:")
+        if ok and text.strip():
+            try:
+                folder = self.game.add_question(text)
+            except OSError as err:
+                return show_error(self, err)
+            self.refresh()
+            self._select(folder)
+
+    def _select(self, folder: Path):
+        for i, q in enumerate(self.questions):
+            if q.path == folder:
+                self.list.setCurrentRow(i)
+
+    def import_folder(self):
+        path = QFileDialog.getExistingDirectory(self, "Choose a folder of pictures, or a folder that holds several")
+        if path:
+            self.add_folders([Path(path)])
+
+    def add_folders(self, folders: list[Path]):
+        added, last = 0, None
+        try:
+            for folder in folders:
+                subs = [folder] if any(is_media(p) or points_of(p.name) for p in folder.iterdir()) else \
+                    sorted(p for p in folder.iterdir() if p.is_dir()
+                           and any(is_media(x) or points_of(x.name) for x in p.iterdir()))
+                for sub in subs:
+                    last = self.game.import_question_folder(sub)
+                    added += 1
+        except OSError as err:
+            show_error(self, err)
+        self.refresh()
+        if last:
+            self._select(last)
+        elif not added:
+            QMessageBox.information(self, "No pictures found", "There are no pictures in that folder.")
+
+    def add_pictures(self):
+        q = self._current()
+        if not q:
+            return self.new_question()
+        self._copy_question(q, self._pick_files())
+
+    def _copy_question(self, q, files):
+        folder = q.path
+        if self.game.settings.board == "jeopardy" and self.new_points.value() and files:
+            points = self.new_points.value()
+            folder = next((p.path.parent for p in q.pictures if p.points == points), q.path / str(points))
+            try:
+                folder.mkdir(exist_ok=True)
+            except OSError as err:
+                return show_error(self, err)
+        self._copy_into(folder, files)
+
+    def _copy_into(self, folder: Path, files):
+        if not files:
+            return
+        try:
+            count = self.game.add_media(folder, files)
+        except OSError as err:
+            count = 1
+            show_error(self, err)
+        self.refresh()
+        if not count:
+            QMessageBox.information(self, "No pictures added", "Those files are not pictures this app can show. "
+                                                               "Use JPG, PNG, GIF, WEBP or MP4.")
+
+    def drop_on_questions(self, paths: list[Path]):
+        folders = [p for p in paths if p.is_dir()]
+        files = [p for p in paths if p.is_file()]
+        if folders:
+            self.add_folders(folders)
+        q = self._current()
+        if files and q:
+            self._copy_question(q, files)
+        elif files:
+            QMessageBox.information(self, "Make a question first", "Click “New question”, then drop the pictures.")
+
+    def remove_question(self):
+        q = self._current()
+        if q and to_trash(self, q.path, f"“{q.text}” and its {len(q.pictures)} pictures"):
+            self.refresh()
+
+    # -- rewards and effects
+    def _effects_tab(self, kind: str, text: str) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        row = QHBoxLayout()
+        hint = QLabel(text)
+        hint.setObjectName("hint")
+        hint.setWordWrap(True)
+        row.addWidget(hint, 1)
+        row.addWidget(button("Add pictures…", lambda: self._add_effects(kind, self._pick_files()), "primary"))
+        layout.addLayout(row)
+        grid = PictureGrid()
+        grid.dropped.connect(lambda paths: self._add_effects(
+            kind, [f for p in paths for f in (sorted(p.iterdir()) if p.is_dir() else [p])]))
+        layout.addWidget(grid, 1)
+        self.effect_grids[kind] = grid
+        return page
+
+    def _add_effects(self, kind, files):
+        if files:
+            try:
+                folder = self.game.ensure_folder(KIND_FOLDER[kind])
+            except OSError as err:
+                return show_error(self, err)
+            self._copy_into(folder, files)
+
+    def _show_effects(self, kind: str):
+        cards = []
+        for effect in self.game.effects(kind):
+            card, layout = picture_card(effect.path, self._remove_picture)
+            name = QLabel(effect.title or "(no title)")
+            name.setTextFormat(Qt.PlainText)
+            name.setWordWrap(True)
+            layout.addWidget(name)
+            choice = None
+            if kind != "reward":
+                choice = QComboBox()
+                for key, label in (SPECIAL_ACTIONS if kind == "special" else BAD_ACTIONS).items():
+                    choice.addItem(label, key)
+                choice.setCurrentIndex(choice.findData(effect.action))
+                choice.setMinimumContentsLength(8)
+                choice.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+                choice.setToolTip(choice.currentText())
+                layout.addWidget(choice)
+            amount = QSpinBox(minimum=0, maximum=9999, value=effect.amount or 0)
+            amount.setSpecialValueText("Random points")
+            amount.setSuffix(" points")
+            amount.setEnabled(effect.action not in NO_AMOUNT)
+            layout.addWidget(amount)
+
+            def changed(_=None, p=effect.path, c=choice, a=amount):
+                entry = {"amount": a.value()}
+                if c is not None:
+                    entry["action"] = c.currentData()
+                    c.setToolTip(c.currentText())
+                    a.setEnabled(c.currentData() not in NO_AMOUNT)
+                self.game.settings.effects[f"{kind}/{p.name}"] = entry
+                self.save()
+            amount.valueChanged.connect(changed)
+            if choice is not None:
+                choice.currentIndexChanged.connect(changed)
+            cards.append(card)
+        self.effect_grids[kind].set_cards(
+            cards, "Drag pictures here, or click “Add pictures”. " +
+            ("Without reward pictures, the game shows a star." if kind == "reward" else
+             "Without pictures here, the game leaves these out."))
+
+    # -- options
+    def _options_tab(self) -> QWidget:
+        s = self.game.settings
+        page = QWidget()
+        outer = QHBoxLayout(page)
+        outer.setAlignment(Qt.AlignTop)
+
+        def spin(name, low, high, suffix="", zero=""):
+            w = QSpinBox(minimum=low, maximum=high, value=getattr(s, name), suffix=suffix)
+            if zero:
+                w.setSpecialValueText(zero)
+            w.valueChanged.connect(lambda v: self._set(name, v))
+            return w
+
+        def check(name, text):
+            w = QCheckBox(text, checked=getattr(s, name))
+            w.toggled.connect(lambda v: self._set(name, v))
+            return w
+
+        def combo(name, items):
+            w = QComboBox()
+            for key, label in items:
+                w.addItem(label, key)
+            w.setCurrentIndex(max(0, w.findData(getattr(s, name))))
+            w.currentIndexChanged.connect(lambda _: self._set(name, w.currentData()))
+            return w
+
+        board = QGroupBox("Board")
+        form = QFormLayout(board)
+        form.addRow("Type", combo("board", BOARDS.items()))
+        form.addRow("Colours", combo("theme", [(t, t) for t in THEMES]))
+        form.addRow("Number of tiles", spin("tiles", 0, 60, zero="One for each picture"))
+        form.addRow(check("scramble", "Mix the letters or numbers on the board"))
+        for stem, text in (("background", "Background picture"), ("tile", "Tile picture")):
+            row = QHBoxLayout()
+            row.addWidget(button("Choose…", lambda st=stem: self._choose_extra(st)))
+            row.addWidget(button("Remove", lambda st=stem: self._remove_extra(st)))
+            form.addRow(text, row)
+        hint = QLabel("A letter board has up to 26 tiles. A Jeopardy board has up to 6 categories. "
+                      "Only Jeopardy keeps the score. When there are more folders or pictures than the board "
+                      "needs, every new game picks some at random.")
+        hint.setObjectName("hint")
+        hint.setWordWrap(True)
+        form.addRow(hint)
+
+        play = QGroupBox("After a correct answer")
+        form2 = QFormLayout(play)
+        form2.addRow("Chance of a reward", spin("chance_reward", 0, 100))
+        form2.addRow("Chance of a special effect", spin("chance_special", 0, 100))
+        form2.addRow("Chance of a bad effect", spin("chance_bad", 0, 100))
+        form2.addRow("Most points when a picture has no number", spin("max_points", 0, 100, zero="No points"))
+        form2.addRow("Timer", spin("timer", 3, 300, " seconds"))
+        form2.addRow(check("wrong_loses", "Jeopardy: a wrong answer loses points"))
+        form2.addRow(check("sound", "Sound effects"))
+        hint2 = QLabel("The three chances are compared with each other: 60, 25 and 15 means a reward "
+                       "about 60 times out of 100. Set one to 0 to switch it off.")
+        hint2.setObjectName("hint")
+        hint2.setWordWrap(True)
+        form2.addRow(hint2)
+        outer.addWidget(board, 1, Qt.AlignTop)
+        outer.addWidget(play, 1, Qt.AlignTop)
+        return page
+
+    def _set(self, name, value):
+        setattr(self.game.settings, name, value)
+        self.save()
+        if name == "board":
+            self.refresh()            # Jeopardy shows points under each picture
+
+    def _choose_extra(self, stem: str):
+        file, _ = QFileDialog.getOpenFileName(self, "Choose a picture", "", PICTURE_FILTER)
+        if file and is_image(Path(file)):
+            source = Path(file)
+            try:
+                data = source.read_bytes()
+                old = self.game.extra_image(stem)
+                target = self.game.path / (stem + source.suffix.lower())
+                if old and old != target:
+                    old.unlink()
+                target.write_bytes(data)
+            except OSError as err:
+                return show_error(self, err)
+            QMessageBox.information(self, "Saved", f"The {stem} picture is set.")
+
+    def _remove_extra(self, stem: str):
+        old = self.game.extra_image(stem)
+        if old:
+            to_trash(self, old, f"the {stem} picture")

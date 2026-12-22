@@ -1,0 +1,486 @@
+"""Reading and writing games on disk.  No GUI code in here.
+
+A game is an ordinary folder:
+
+    My Game/
+        Questions/
+            How do you go to school/     <- the question, shown exactly like this
+                by bus.png               <- picture or short video; its name is a possible answer
+        Rewards/            Coin 3.png        (a number sets the points)
+        Special Effects/    Steal 2.png       (a key word sets the effect)
+        Bad Effects/        Bomb 3.png
+        game.json           <- options saved by the app
+        background.jpg      <- optional
+        tile.png            <- optional picture for the board buttons
+
+In a Jeopardy game each question folder is a category, and the pictures are in
+folders named after their points:
+
+        Questions/
+            What animal is this/
+                200/tiger.png
+                400/penguin.png
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+from dataclasses import asdict, dataclass, field, fields
+from pathlib import Path
+
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".svg", ".tif", ".tiff"}
+VIDEO_EXTS = {".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".wmv", ".mpg", ".mpeg", ".ogv"}
+UNSUPPORTED_EXTS = {".heic", ".heif", ".avif", ".wmf", ".emf"}
+SETTINGS_FILE = "game.json"
+
+QUESTIONS, REWARDS, SPECIAL, BAD = "Questions", "Rewards", "Special Effects", "Bad Effects"
+_ALIASES = {
+    QUESTIONS: {"questions", "question", "question images"},
+    REWARDS: {"rewards", "reward", "reward images"},
+    SPECIAL: {"special effects", "special effect", "special", "special effect images"},
+    BAD: {"bad effects", "bad effect", "bad", "bad effect images"},
+}
+KIND_FOLDER = {"reward": REWARDS, "special": SPECIAL, "bad": BAD}
+
+BOARDS = {"letters": "Letters  A B C", "numbers": "Numbers  1 2 3", "jeopardy": "Jeopardy categories"}
+
+JEOPARDY_POINTS = (200, 400, 600, 800, 1000)
+
+# action -> label shown to the teacher
+SPECIAL_ACTIONS = {
+    "auto": "Surprise (random effect)",
+    "swap": "Swap points with a team",
+    "steal": "Steal points from a team",
+    "blast": "Take points off a team",
+    "battle": "Battle: winner gets points",
+    "double": "Double the team's points",
+    "everyone": "Every team gets points",
+    "again": "Points and another turn",
+    "mystery": "Pick a mystery box",
+}
+BAD_ACTIONS = {
+    "lose": "Lose points",
+    "all_lose": "All teams lose points",
+    "half": "Lose half the points",
+    "zero": "Lose all points",
+    "skip": "Miss the next turn",
+}
+_KEYWORDS = {
+    "special": [
+        ("swap", r"swap|switch|trade|change"), ("steal", r"steal|rob|thief"),
+        ("blast", r"blast|attack|shoot|shell"), ("battle", r"battle|fight|duel|versus|vs"),
+        ("double", r"double|x2|2x"), ("mystery", r"mystery|choose|pick"),
+        ("again", r"again|extra turn|bonus turn"), ("everyone", r"everyone|everybody|all"),
+    ],
+    "bad": [
+        ("all_lose", r"everyone|everybody|all teams|all"), ("half", r"half|halve"),
+        ("zero", r"zero|reset|lose all|bankrupt"), ("skip", r"skip|miss|freeze"),
+    ],
+}
+
+
+# ---------------------------------------------------------------- file names
+
+def natural_key(text: str):
+    return [(0, int(p), "") if p.isdecimal() else (1, 0, p.casefold())
+            for p in re.split(r"(\d+)", text) if p]
+
+
+def is_image(path: Path) -> bool:
+    return path.suffix.lower() in IMAGE_EXTS and not path.name.startswith(".") and path.is_file()
+
+
+def is_video(path: Path) -> bool:
+    return path.suffix.lower() in VIDEO_EXTS and not path.name.startswith(".") and path.is_file()
+
+
+def is_media(path: Path) -> bool:
+    return is_image(path) or is_video(path)
+
+
+def list_media(folder: Path | None) -> list[Path]:
+    """Pictures and videos, in the order a person expects (2 before 10)."""
+    if not folder or not folder.is_dir():
+        return []
+    return sorted((p for p in folder.iterdir() if is_media(p)), key=lambda p: natural_key(p.name))
+
+
+def list_images(folder: Path | None) -> list[Path]:
+    return [p for p in list_media(folder) if is_image(p)]
+
+
+def looks_automatic(stem: str) -> bool:
+    """True for names made by cameras, phones and web sites, which are not answers."""
+    s = stem.strip()
+    return bool(
+        re.fullmatch(r"(?i)(img|dsc|dscn|dscf|pxl|p|image|photo|picture|pic|screenshot|screen shot"
+                     r"|download|images|unnamed|untitled|wx_camera|mmexport)[\s_-]*[\d\s_().,:-]*"
+                     r"(at)?[\d\s_().,:-]*", s)
+        or re.fullmatch(r"\d{5,}[\d_-]*", s)
+        or re.fullmatch(r"(?i)[0-9a-f]{8}(-?[0-9a-f]{4}){3}-?[0-9a-f]{12}", s)
+        or re.fullmatch(r"(?i)(?=.*\d)(?=.*[a-f])[0-9a-f]{12,}", s)
+    )
+
+
+_COPY = re.compile(r"(?i)(\s*\(\d+\)|\s+-\s+copy|\s+copy)+$")
+
+def answer_text(stem: str, siblings: list[str] | None = None) -> str:
+    """File name -> answer, or '' when the name is not something a person typed."""
+    if len(stem.strip()) > 1 and looks_automatic(stem):
+        return ""
+    text = _COPY.sub("", stem)
+    numbered = re.fullmatch(r"(.*?[^\W\d])[_-]?\d+", text)  # cat1, cat2 / cat_1, cat_2
+    if numbered and siblings:
+        base = numbered[1].casefold()
+        same = [s for s in siblings
+                if (m := re.fullmatch(r"(.*?[^\W\d])[_-]?\d+", _COPY.sub("", s)))
+                and m[1].casefold() == base]
+        if len(same) > 1:
+            text = numbered[1]
+    text = re.sub(r"^\d+\s*[._)\-]\s*(?=\D)", "", text)  # "1. cat", "02 - cat"
+    return " ".join(text.replace("_", " ").split())
+
+
+def points_of(folder_name: str) -> int:
+    """'200', '$200' or '200 points' -> 200; anything else -> 0."""
+    m = re.fullmatch(r"(?i)\s*\$?\s*(\d{1,5})\s*(points?|pts)?\s*", folder_name)
+    return int(m[1]) if m else 0
+
+
+def safe_name(text: str) -> str:
+    """A name that both Windows and Linux accept."""
+    name = re.sub(r'[?*"<>]', "", text)
+    name = " ".join(re.sub(r"[:/\\|\x00-\x1f]", " - ", name).split())[:100].strip(" .")
+    if re.fullmatch(r"(?i)(con|prn|aux|nul|com\d|lpt\d)(\..*)?", name):
+        name += "_"
+    return name or "Untitled"
+
+
+def free_path(folder: Path, name: str) -> Path:
+    """A path in folder that does not exist yet: 'name', 'name (2)', ..."""
+    target = folder / name
+    stem, suffix, n = target.stem, target.suffix, 2
+    if target.name != stem + suffix or suffix.lower() not in IMAGE_EXTS | VIDEO_EXTS:
+        stem, suffix = name, ""
+    while target.exists():
+        target = folder / f"{stem} ({n}){suffix}"
+        n += 1
+    return target
+
+
+# --------------------------------------------------------------------- data
+
+@dataclass
+class Settings:
+    board: str = "letters"
+    tiles: int = 0                 # 0 = one per picture
+    scramble: bool = False         # mix up the labels on the board
+    teams: list[str] = field(default_factory=lambda: ["Team 1", "Team 2"])
+    chance_reward: int = 60
+    chance_special: int = 25
+    chance_bad: int = 15
+    max_points: int = 5            # for effects without a number; 0 = show no points
+    wrong_loses: bool = True       # Jeopardy only
+    timer: int = 10
+    theme: str = "Sky"
+    sound: bool = True
+    questions: dict = field(default_factory=dict)  # folder -> {"text": str, "use": bool}
+    answers: dict = field(default_factory=dict)    # "folder/file" -> str
+    effects: dict = field(default_factory=dict)    # "kind/file" -> {"action": str, "amount": int}
+
+    @classmethod
+    def from_dict(cls, data) -> "Settings":
+        """Accept anything found in game.json; ignore what makes no sense."""
+        out = cls()
+        if not isinstance(data, dict):
+            return out
+        for f in fields(cls):
+            value, default = data.get(f.name), getattr(out, f.name)
+            if type(value) is type(default):
+                setattr(out, f.name, value)
+        if out.board not in BOARDS:
+            out.board = "letters"
+        out.tiles = min(max(out.tiles, 0), 60)
+        out.max_points = min(max(out.max_points, 0), 100)
+        out.timer = min(max(out.timer, 3), 300)
+        for name in ("chance_reward", "chance_special", "chance_bad"):
+            setattr(out, name, min(max(getattr(out, name), 0), 100))
+        out.teams = [t for t in out.teams if isinstance(t, str) and t.strip()][:6]
+        out.teams += [f"Team {i}" for i in range(len(out.teams) + 1, 3)]     # at least two
+        out.questions = {k: v for k, v in out.questions.items() if isinstance(v, dict)}
+        out.effects = {k: v for k, v in out.effects.items() if isinstance(v, dict)}
+        out.answers = {k: v for k, v in out.answers.items() if isinstance(v, str)}
+        return out
+
+
+@dataclass
+class Picture:
+    path: Path
+    answer: str
+    points: int = 0          # from the points folder it is in; 0 = not in one
+
+
+@dataclass
+class QuestionFolder:
+    path: Path
+    text: str
+    use: bool
+    pictures: list[Picture]
+
+
+@dataclass
+class Effect:
+    kind: str                # reward / special / bad
+    path: Path | None
+    title: str
+    action: str
+    amount: int | None       # None = the game picks a number
+
+
+class GameFolder:
+    """One game on disk."""
+
+    def __init__(self, path):
+        self.path = Path(path)
+        self.settings_error = ""
+        self.settings = self._load()
+
+    @property
+    def name(self) -> str:
+        return self.path.name
+
+    def _load(self) -> Settings:
+        file = self.path / SETTINGS_FILE
+        try:
+            return Settings.from_dict(json.loads(file.read_text(encoding="utf-8-sig")))
+        except FileNotFoundError:
+            return Settings()
+        except (OSError, ValueError) as err:
+            self.settings_error = f"game.json could not be read ({err}). Standard options are used."
+            return Settings()
+
+    def save(self) -> None:
+        file = self.path / SETTINGS_FILE
+        if self.settings_error and file.exists():  # keep the damaged file for the teacher
+            shutil.copy2(file, free_path(self.path, "game.json.damaged"))
+            self.settings_error = ""
+        temp = file.with_suffix(".tmp")
+        temp.write_text(json.dumps(asdict(self.settings), indent=2, ensure_ascii=False), encoding="utf-8")
+        os.replace(temp, file)
+
+    # -- folders
+    def folder(self, which: str) -> Path | None:
+        if not self.path.is_dir():
+            return None
+        found = [p for p in self.path.iterdir()
+                 if p.is_dir() and p.name.replace("_", " ").casefold() in _ALIASES[which]]
+        return min(found, key=lambda p: (p.name != which, p.name)) if found else None
+
+    def ensure_folder(self, which: str) -> Path:
+        folder = self.folder(which)
+        if folder is None:
+            if which == QUESTIONS and self.question_dirs():
+                return self.path   # questions sit directly in the game folder
+            folder = self.path / which
+            folder.mkdir(parents=True, exist_ok=True)
+        return folder
+
+    def question_dirs(self) -> list[Path]:
+        root = self.folder(QUESTIONS)
+        if root is None:
+            effects = {self.folder(w) for w in (REWARDS, SPECIAL, BAD)}
+            dirs = [p for p in self.path.iterdir() if p.is_dir() and p not in effects] \
+                if self.path.is_dir() else []
+        else:
+            dirs = [p for p in root.iterdir() if p.is_dir()]
+        return sorted((d for d in dirs if not d.name.startswith((".", "__"))),
+                      key=lambda p: natural_key(p.name))
+
+    # -- contents
+    def questions(self) -> list[QuestionFolder]:
+        out = []
+        for d in self.question_dirs():
+            saved = self.settings.questions.get(d.name, {})
+            text = saved.get("text")
+            folders = [(0, d)] + sorted(
+                ((points_of(s.name), s) for s in d.iterdir() if s.is_dir() and points_of(s.name)),
+                key=lambda item: (item[0], item[1].name))
+            files = [(points, p) for points, f in folders for p in list_media(f)]
+            stems = [p.stem for _, p in files]
+            pictures = [Picture(p, self.settings.answers.get(self.key(p), answer_text(p.stem, stems)), points)
+                        for points, p in files]
+            out.append(QuestionFolder(d, text if isinstance(text, str) and text else d.name,
+                                      saved.get("use") is not False, pictures))
+        return out
+
+    def key(self, picture: Path) -> str:
+        """The name of a question picture in game.json: 'question/picture' or 'question/200/picture'."""
+        root = self.folder(QUESTIONS) or self.path
+        return picture.relative_to(root).as_posix()
+
+    def effects(self, kind: str) -> list[Effect]:
+        out = []
+        for p in list_media(self.folder(KIND_FOLDER[kind])):
+            effect = parse_effect(kind, p)
+            saved = self.settings.effects.get(f"{kind}/{p.name}", {})
+            allowed = {"reward": {"gain"}, "special": SPECIAL_ACTIONS, "bad": BAD_ACTIONS}[kind]
+            if saved.get("action") in allowed:
+                effect.action = saved["action"]
+            if type(saved.get("amount")) is int:
+                effect.amount = saved["amount"] if saved["amount"] > 0 else None
+            out.append(effect)
+        return out
+
+    def extra_image(self, stem: str) -> Path | None:
+        """background.* or tile.* in the game folder."""
+        return next((p for p in list_images(self.path) if p.stem.casefold() == stem), None)
+
+    def cover(self) -> Path | None:
+        return self.extra_image("cover") or next(
+            (pic.path for q in self.questions() for pic in q.pictures if is_image(pic.path)), None)
+
+    def picture_count(self) -> int:
+        return sum(len(q.pictures) for q in self.questions() if q.use)
+
+    def problems(self) -> list[str]:
+        out = [self.settings_error] if self.settings_error else []
+        questions = self.questions()
+        if not any(q.pictures for q in questions if q.use):
+            out.append("Add at least one question with a picture or video before playing.")
+        empty = [q.text for q in questions if q.use and not q.pictures]
+        if empty and len(empty) < len(questions):
+            out.append("No pictures yet in: " + ", ".join(empty))
+        if self.settings.board == "jeopardy":
+            loose = [q.text for q in questions if q.use and any(p.points for p in q.pictures)
+                     and any(not p.points for p in q.pictures)]
+            if loose:
+                out.append("Some pictures have no points and are left out of the Jeopardy board: " + ", ".join(loose))
+            if sum(q.use and bool(q.pictures) for q in questions) > 6:
+                out.append("A Jeopardy board has room for 6 categories. Untick the ones you do not need, "
+                           "or the game picks 6 for you.")
+        skipped = [p.name for d in self.question_dirs() + [self.folder(w) for w in (REWARDS, SPECIAL, BAD)]
+                   if d for p in d.iterdir() if p.suffix.lower() in UNSUPPORTED_EXTS]
+        if skipped:
+            out.append("These pictures cannot be shown. Save them as JPG or PNG: " + ", ".join(skipped[:5])
+                       + (" ..." if len(skipped) > 5 else ""))
+        return out
+
+    # -- changes
+    def add_question(self, text: str) -> Path:
+        folder = free_path(self.ensure_folder(QUESTIONS), safe_name(text))
+        folder.mkdir(parents=True)
+        if self.settings.board == "jeopardy":
+            for points in JEOPARDY_POINTS:
+                (folder / str(points)).mkdir()
+        if folder.name != text.strip():
+            self.settings.questions.setdefault(folder.name, {})["text"] = text.strip()
+            self.save()
+        return folder
+
+    def import_question_folder(self, source: Path) -> Path:
+        folder = free_path(self.ensure_folder(QUESTIONS), source.name)
+        folder.mkdir(parents=True)
+        self.add_media(folder, list_media(source))
+        for sub in source.iterdir():
+            if sub.is_dir() and points_of(sub.name):
+                (folder / sub.name).mkdir()
+                self.add_media(folder / sub.name, list_media(sub))
+        return folder
+
+    def set_points(self, question: QuestionFolder, picture: Picture, points: int) -> None:
+        """Move a picture to the folder for these points (0 = out of the points folders)."""
+        target = question.path
+        if points:
+            target = next((s for s in sorted(question.path.iterdir())
+                           if s.is_dir() and points_of(s.name) == points), question.path / str(points))
+            target.mkdir(exist_ok=True)
+        if picture.path.parent == target:
+            return
+        old_key = self.key(picture.path)
+        new = free_path(target, picture.path.name)
+        picture.path.rename(new)
+        picture.path, picture.points = new, points
+        if old_key in self.settings.answers:
+            self.settings.answers[self.key(new)] = self.settings.answers.pop(old_key)
+            self.save()
+
+    @staticmethod
+    def add_media(folder: Path, files) -> int:
+        count = 0
+        for f in map(Path, files):
+            if is_media(f):
+                shutil.copy2(f, free_path(folder, f.name))
+                count += 1
+        return count
+
+
+def parse_effect(kind: str, path: Path) -> Effect:
+    default = {"reward": "gain", "special": "auto", "bad": "lose"}[kind]
+    stem = _COPY.sub("", path.stem)
+    if looks_automatic(path.stem):
+        return Effect(kind, path, "", default, None)
+    text = " ".join(stem.replace("_", " ").split())
+    action = next((a for a, words in _KEYWORDS.get(kind, [])
+                   if re.search(rf"(?i)(?<!\w)({words})(?!\w)", text)), default)
+    unit = r"(?:\s*(?:xp|points?|pts?|coins?))?"
+    number = re.search(rf"(?i)(?:^|\s)[+-]?(\d{{1,4}}){unit}(?=\s|$|!)", text)
+    title = text
+    if kind != "special":
+        title = re.sub(rf"(?i)(?:^|\s|-)[+-]?\d{{1,4}}{unit}$", "", text).strip(" -") or text
+    return Effect(kind, path, title, action, int(number[1]) if number and int(number[1]) else None)
+
+
+# ------------------------------------------------------------- many games
+
+class Library:
+    """The folder that holds all games, plus games kept elsewhere."""
+
+    def __init__(self, root: Path, config_file: Path):
+        self.config_file = Path(config_file)
+        try:
+            data = json.loads(self.config_file.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        self.first_run = not data
+        data = data if isinstance(data, dict) else {}
+        self.root = Path(data["root"]) if isinstance(data.get("root"), str) else Path(root)
+        self.linked = [Path(p) for p in data.get("linked", []) if isinstance(p, str)]
+
+    def save(self) -> None:
+        self.config_file.parent.mkdir(parents=True, exist_ok=True)
+        self.config_file.write_text(json.dumps({"root": str(self.root), "linked": [str(p) for p in self.linked]},
+                                               indent=2, ensure_ascii=False), encoding="utf-8")
+
+    def games(self) -> list[GameFolder]:
+        inside = [p for p in self.root.iterdir() if p.is_dir() and not p.name.startswith(".")] \
+            if self.root.is_dir() else []
+        paths = {p.resolve(): p for p in inside + [p for p in self.linked if p.is_dir()]}
+        return [GameFolder(p) for p in sorted(paths.values(), key=lambda p: natural_key(p.name))]
+
+    def create(self, name: str, board: str = "letters") -> GameFolder:
+        path = free_path(self.root, safe_name(name))
+        for which in (QUESTIONS, REWARDS, SPECIAL, BAD):
+            (path / which).mkdir(parents=True)
+        game = GameFolder(path)
+        game.settings.board = board
+        game.save()
+        return game
+
+    def duplicate(self, game: GameFolder) -> GameFolder:
+        target = free_path(self.root, game.name + " copy")
+        shutil.copytree(game.path, target)
+        return GameFolder(target)
+
+    def link(self, path: Path) -> GameFolder:
+        path = Path(path)
+        if path.parent.resolve() != self.root.resolve() and path not in self.linked:
+            self.linked.append(path)
+            self.save()
+        return GameFolder(path)
+
+    def unlink(self, path: Path) -> None:
+        self.linked = [p for p in self.linked if p != path]
+        self.save()
