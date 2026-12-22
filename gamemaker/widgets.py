@@ -7,7 +7,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QPointF, QRectF, QSize, Qt, QUrl
 from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QImageReader, QLinearGradient, QMovie,
                            QPainter, QPainterPath, QPen, QPixmap)
-from PySide6.QtWidgets import QAbstractButton, QSizePolicy, QWidget
+from PySide6.QtWidgets import QPushButton, QAbstractButton, QSizePolicy, QWidget
 
 from .i18n import tr
 from .library import is_video
@@ -101,6 +101,19 @@ def fit_font(text: str, rect: QRectF, flags: int, biggest: float = 400, bold: bo
         low, high = (mid, high) if fits else (low, mid - 1)
     font.setPixelSize(low)
     return font
+
+
+def button(text: str, slot, kind: str = "", tip: str = "") -> QPushButton:
+    b = QPushButton(text)
+    b.setProperty("kind", kind)
+    b.setToolTip(tip)
+    b.setCursor(Qt.PointingHandCursor)
+    b.clicked.connect(lambda: slot())
+    return b
+
+
+def file_filter(title: str, extensions: set[str]) -> str:
+    return f"{tr(title)} (" + " ".join(f"*{e} *{e.upper()}" for e in sorted(extensions)) + ")"
 
 
 class FitLabel(QWidget):

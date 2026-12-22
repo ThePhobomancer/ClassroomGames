@@ -75,6 +75,16 @@ BOARDS = {"letters": "Letters  A B C", "korean": "Korean letters  ㄱ ㄴ ㄷ",
 
 JEOPARDY_POINTS = (200, 400, 600, 800, 1000)
 
+# Ready-made options.  "normal" is what a new game has anyway.
+STYLES = {
+    "quick": {"scramble": False, "mystery": False, "final_round": False, "winner_screen": False,
+              "chance_reward": 100, "chance_special": 0, "chance_bad": 0, "max_points": 3},
+    "normal": {"scramble": False, "mystery": True, "final_round": True, "winner_screen": True,
+               "chance_reward": 60, "chance_special": 25, "chance_bad": 15, "max_points": 5},
+    "party": {"scramble": True, "mystery": True, "final_round": True, "winner_screen": True,
+              "chance_reward": 40, "chance_special": 35, "chance_bad": 25, "max_points": 10},
+}
+
 # action -> label shown to the teacher
 SPECIAL_ACTIONS = {
     "auto": "Surprise (random effect)",
@@ -159,6 +169,15 @@ def list_media(folder: Path | None) -> list[Path]:
     if not folder or not folder.is_dir():
         return []
     return sorted((p for p in folder.iterdir() if is_media(p)), key=lambda p: natural_key(p.name))
+
+
+def question_folders_in(folder: Path) -> list[Path]:
+    """The folder itself when it has pictures, and otherwise the folders with pictures inside it."""
+    def has_pictures(d: Path) -> bool:
+        return any(is_media(p) or (p.is_dir() and points_of(p.name)) for p in d.iterdir())
+    if has_pictures(folder):
+        return [folder]
+    return sorted((p for p in folder.iterdir() if p.is_dir() and has_pictures(p)), key=lambda p: natural_key(p.name))
 
 
 def list_images(folder: Path | None) -> list[Path]:
@@ -313,6 +332,17 @@ class Settings:
         out.effects = {k: v for k, v in out.effects.items() if isinstance(v, dict)}
         out.answers = {k: v for k, v in out.answers.items() if isinstance(v, str)}
         return out
+
+
+def style_of(settings: Settings) -> str:
+    """The ready-made style these options are the same as, or '' for the teacher's own mix."""
+    return next((name for name, options in STYLES.items()
+                 if all(getattr(settings, k) == v for k, v in options.items())), "")
+
+
+def use_style(settings: Settings, name: str) -> None:
+    for option, value in STYLES[name].items():
+        setattr(settings, option, value)
 
 
 @dataclass

@@ -55,12 +55,47 @@ KOREAN_TEXTS = {
     "For example: Unit 4 Transport": "예: 4단원 교통수단",
     "Name": "이름",
     "Board": "게임판",
-    "Create": "만들기",
     "Letters  A B C": "알파벳  A B C",
     "Korean letters  ㄱ ㄴ ㄷ": "한글 자모  ㄱ ㄴ ㄷ",
     "Korean syllables  가 나 다": "한글 음절  가 나 다",
     "Numbers  1 2 3": "숫자  1 2 3",
     "Jeopardy categories": "제퍼디 (주제별 점수판)",
+
+    "Step {n} of 3": "3단계 중 {n}단계",
+    "Pick a board": "게임판 고르기",
+    "Add your pictures": "그림 넣기",
+    "Ready to play": "게임 준비 완료",
+    "Name of the game": "게임 이름",
+    "One folder of pictures is one question, and the folder name is the question. Drag folders here, "
+    "or add them with the buttons. You can add more later.":
+        "그림 폴더 하나가 질문 하나이고, 폴더 이름이 질문이 됩니다. 폴더를 여기로 끌어오거나 버튼으로 추가하세요. "
+        "나중에 더 추가할 수 있습니다.",
+    "In Jeopardy a folder is a category, and its pictures get 200 to 1000 points at random. "
+    "You can choose the points later in the editor.":
+        "제퍼디에서는 폴더 하나가 주제 하나이고, 그림은 무작위로 200점에서 1000점이 됩니다. 점수는 나중에 편집에서 정할 수 있습니다.",
+    "Add a folder…": "폴더 추가…",
+    "Type a question…": "질문 직접 쓰기…",
+    "Which question do these pictures belong to?": "이 그림들은 어떤 질문의 그림인가요?",
+    "Back": "뒤로",
+    "Next": "다음",
+    "Open the editor": "편집 화면 열기",
+    "Play now": "지금 시작",
+    "Style": "진행 방식",
+    "Quick": "빠르게",
+    "Normal": "보통",
+    "Party": "파티",
+    "Your own mix": "직접 설정",
+    "A short game: only rewards, without mystery boxes or a final round.":
+        "짧은 게임: 보상만 나오고 미스터리 상자와 마지막 라운드가 없습니다.",
+    "Mystery boxes with rewards, special effects and bad effects. Jeopardy ends with a final round.":
+        "보상, 특수 효과, 나쁜 효과가 든 미스터리 상자가 나옵니다. 제퍼디는 마지막 라운드로 끝납니다.",
+    "Everything on: mystery boxes, bigger points, and the letters or numbers are mixed.":
+        "모두 켜기: 미스터리 상자, 더 큰 점수, 글자나 숫자 순서 섞기.",
+    "The options below are your own choice. Click a style to go back to ready-made options.":
+        "아래 설정은 직접 고른 것입니다. 준비된 설정으로 돌아가려면 진행 방식을 누르세요.",
+    "There are no pictures yet. Add some in the editor, and then play.": "아직 그림이 없습니다. 편집 화면에서 그림을 넣은 다음 시작하세요.",
+    "Your game is ready. You can change everything later with “Edit”.":
+        "게임이 준비되었습니다. 나중에 “편집”에서 모두 바꿀 수 있습니다.",
 
     # -- flashcards
     "Flashcards": "낱말 카드",

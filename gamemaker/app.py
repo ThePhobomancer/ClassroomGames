@@ -38,6 +38,8 @@ QPushButton:disabled, QToolButton:disabled { color: #9aa7b5; background: #f1f4f7
 QPushButton[kind="primary"] { background: #1d6fd1; color: white; border-color: #1d6fd1; font-weight: bold; }
 QPushButton[kind="primary"]:hover { background: #155bb0; }
 QPushButton[kind="primary"]:disabled { background: #a9b8c9; border-color: #a9b8c9; }
+QPushButton[kind="choice"] { padding: 12px 18px; font-weight: bold; }
+QPushButton[kind="choice"]:checked { background: #d8e8fb; border: 2px solid #1d6fd1; }
 QPushButton[kind="link"] { background: transparent; border: none; color: #1d6fd1; padding: 2px; }
 QLineEdit { background: white; border: 1px solid #b9c5d1; border-radius: 6px; padding: 5px; }
 QListWidget { background: white; border: 1px solid #d5dde6; border-radius: 8px; }

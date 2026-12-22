@@ -23,6 +23,12 @@ and answers stay as you wrote them, and a game can be shared between both langua
 
 ![The list of games, a board and a question in Korean](docs/images/korean-interface.png)
 
+**New game** opens a guide with three steps: pick a board, drop in folders of pictures, and play. The style sets the
+options for you: **Quick** has only rewards, **Normal** has mystery boxes and a final round, and **Party** adds bigger
+points and mixes the tiles. You can change the style, or every option by itself, under **Options** in the editor.
+
+![The three steps of the guide for a new game](docs/images/new-game.png)
+
 Three sample games are made at the first start. Games are kept in `Documents/Classroom Games`. Each game is an
 ordinary folder, so you can copy it to a USB stick or share it.
 
