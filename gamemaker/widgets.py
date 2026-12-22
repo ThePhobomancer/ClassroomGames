@@ -313,6 +313,53 @@ class Recording(QObject):
             self._audio.setMuted(muted)
 
 
+class ChoiceButton(QAbstractButton):
+    """One answer of a multiple choice question."""
+    COLOURS = {"right": "#2a9d4a", "wrong": "#d62839"}
+
+    def __init__(self, letter: str, text: str, right: bool, theme: Theme, parent=None):
+        super().__init__(parent)
+        self.setText(text)
+        self.setAccessibleName(f"{letter} {text}")
+        self.letter, self.right, self.theme, self.state = letter, right, theme, ""
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Ignored)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.NoFocus)          # the space bar shows the answer
+
+    def sizeHint(self):
+        return QSize(200, 50)
+
+    def mark(self, state: str) -> None:
+        """'right', 'wrong', or 'out' for one that a hint took away."""
+        self.state = state
+        self.setEnabled(not state)
+        self.update()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        p.setOpacity(.25 if self.state == "out" else 1)
+        rect = QRectF(self.rect()).adjusted(2, 2, -2, -2)
+        r = min(rect.height() / 4, 18)
+        colour = self.COLOURS.get(self.state)
+        p.setPen(QPen(QColor(0, 0, 0, 60), 2))
+        p.setBrush(QColor(colour) if colour else self.theme.panel)
+        p.drawRoundedRect(rect, r, r)
+        head = QRectF(rect.x(), rect.y(), min(rect.height(), rect.width() * .2), rect.height())
+        p.setBrush(QColor(colour).darker(125) if colour else self.theme.tile2)
+        p.drawRoundedRect(head, r, r)
+        sign = {"right": "✓", "wrong": "✗"}.get(self.state, self.letter)
+        p.setPen(QColor("white") if colour else self.theme.tile_text)
+        p.setFont(fit_font(sign, head, Qt.AlignCenter, head.height() * .6))
+        p.drawText(head, Qt.AlignCenter, sign)
+        pad = rect.height() * .1
+        inner = rect.adjusted(head.width() + pad, pad, -pad, -pad)
+        flags = Qt.AlignVCenter | Qt.AlignLeft | Qt.TextWordWrap
+        p.setPen(QColor("white") if colour else self.theme.panel_text)
+        p.setFont(fit_font(self.text(), inner, flags, 60))
+        p.drawText(inner, flags, self.text())
+
+
 class TileButton(QAbstractButton):
     """A button on the board.  With an image, the image is the button.
 

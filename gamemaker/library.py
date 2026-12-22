@@ -8,6 +8,7 @@ A game is an ordinary folder:
                 by bus.png               <- picture or short video; its name is a possible answer
             by bus.mp3               <- optional recording that goes with "by bus"
             question.mp3             <- optional recording of the question
+            by bus.txt               <- optional choices for "by bus", see choices.py
         Rewards/            Coin 3.png        (a number sets the points)
         Special Effects/    Steal 2.png       (a key word sets the effect)
         Bad Effects/        Bomb 3.png
@@ -40,6 +41,7 @@ import unicodedata
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
+from .choices import CHOICE_EXT, Choice, read_choices, write_choices
 from .i18n import tr
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".svg", ".tif", ".tiff"}
@@ -163,9 +165,22 @@ def sound_for(path: Path | None, name: str = "") -> Path | None:
     if path is None:
         return None
     folder, stem = (path, name) if name else (path.parent, path.stem)
+    return _companion(folder, stem, is_sound)
+
+
+def is_choice_file(path: Path) -> bool:
+    return path.suffix.lower() == CHOICE_EXT and not path.name.startswith(".") and path.is_file()
+
+
+def choices_for(picture: Path) -> Path | None:
+    """The text file with the same name as a picture, such as cat.txt for cat.png."""
+    return _companion(picture.parent, picture.stem, is_choice_file)
+
+
+def _companion(folder: Path, stem: str, fits) -> Path | None:
     if not folder.is_dir():
         return None
-    return next((p for p in sorted(folder.iterdir()) if fold(p.stem) == fold(stem) and is_sound(p)), None)
+    return next((p for p in sorted(folder.iterdir()) if fold(p.stem) == fold(stem) and fits(p)), None)
 
 
 def list_media(folder: Path | None) -> list[Path]:
@@ -307,6 +322,7 @@ class Settings:
     sound: bool = True
     icon_labels: bool = False      # write the letter on pictures that replace one, such as A.png
     box_labels: bool = False       # write "?" on the pictures of the mystery boxes
+    choices: bool = True           # multiple choice, where a picture has a text file
     hints: bool = True             # the Hint button
     sentences: bool = True         # sentence practice, where a question has a sentence
     recordings: bool = True        # play recordings by themselves; the buttons are always there
@@ -362,6 +378,12 @@ class Picture:
     answer: str
     sound: Path | None = None
     points: int = 0          # from the points folder it is in; 0 = not in one
+    choices: list[Choice] = field(default_factory=list)
+
+    @property
+    def solution(self) -> str:
+        """What the game shows as the answer: the right choice, or else the answer of the picture."""
+        return next((c.text for c in self.choices if c.right), self.answer)
 
 
 @dataclass
@@ -474,9 +496,9 @@ class GameFolder:
                 key=lambda item: (item[0], item[1].name))
             files = [(points, p) for points, f in folders for p in list_media(f)]
             stems = [p.stem for _, p in files]
-            pictures = [Picture(p, self.settings.answers.get(self.key(p), answer_text(p.stem, stems)),
-                                sound_for(p), points)
-                        for points, p in files]
+            answers = [self.settings.answers.get(self.key(p), answer_text(p.stem, stems)) for _, p in files]
+            pictures = [Picture(p, answer, sound_for(p), points, read_choices(choices_for(p), answer))
+                        for (points, p), answer in zip(files, answers)]
             out.append(QuestionFolder(d, text if isinstance(text, str) and text else unicodedata.normalize("NFC", d.name),
                                       saved.get("use") is not False, pictures,
                                       saved["sentence"] if isinstance(saved.get("sentence"), str) else "",
@@ -538,6 +560,11 @@ class GameFolder:
         empty = [q.text for q in questions if q.use and not q.pictures]
         if empty and len(empty) < len(questions):
             out.append(tr("No pictures yet in: {names}", names=", ".join(empty)))
+        unclear = [p.path.stem + CHOICE_EXT for q in questions if q.use for p in q.pictures
+                   if self.settings.choices and not any(c.right for c in p.choices) and choices_for(p.path)]
+        if unclear:
+            out.append(tr("Multiple choice needs two lines or more, with a * in front of the right one: {names}",
+                          names=", ".join(unclear[:5]) + (" ..." if len(unclear) > 5 else "")))
         if self.settings.board == "jeopardy":
             loose = [q.text for q in questions if q.use and any(p.points for p in q.pictures)
                      and any(not p.points for p in q.pictures)]
@@ -591,8 +618,11 @@ class GameFolder:
         old_key = self.key(picture.path)
         new = free_path(target, picture.path.name)
         picture.path.rename(new)
+        choices = choices_for(picture.path)
         if picture.sound:
             picture.sound = picture.sound.rename(new.with_suffix(picture.sound.suffix))
+        if choices:
+            choices.rename(new.with_suffix(CHOICE_EXT))
         picture.path, picture.points = new, points
         if old_key in self.settings.answers:
             self.settings.answers[self.key(new)] = self.settings.answers.pop(old_key)
@@ -600,7 +630,7 @@ class GameFolder:
 
     @staticmethod
     def add_media(folder: Path, files) -> int:
-        """Copy pictures and videos together with their recordings.  Returns how many files were taken."""
+        """Copy pictures and videos together with their recordings and choices.  Returns how many files were taken."""
         files = [Path(f) for f in files]
         count, copied = 0, set()
         for f in files:
@@ -611,6 +641,9 @@ class GameFolder:
                 if recording:
                     shutil.copy2(recording, target.with_suffix(recording.suffix))
                     copied.add(recording)
+                choices = choices_for(f)
+                if choices:
+                    shutil.copy2(choices, target.with_suffix(CHOICE_EXT))
                 count += 1
         for f in files:
             if is_sound(f) and f not in copied:   # a recording for a picture that is here already
@@ -631,6 +664,17 @@ class GameFolder:
         if question and name != "picture" and answer_text(path.stem) != name:
             self.settings.answers[self.key(path)] = name
         return path
+
+    @staticmethod
+    def set_choices(picture: Path, choices: list[Choice]) -> None:
+        write_choices(choices_for(picture) or picture.with_suffix(CHOICE_EXT), choices)
+
+    @staticmethod
+    def add_choice_file(picture: Path, source: Path) -> None:
+        """Copy a text file as the choices of a picture, instead of earlier ones."""
+        target = choices_for(picture) or picture.with_suffix(CHOICE_EXT)
+        if not (target.exists() and target.samefile(source)):
+            shutil.copy2(source, target)
 
     @staticmethod
     def set_sound(folder: Path, stem: str, source: Path) -> None:

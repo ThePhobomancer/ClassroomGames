@@ -9,6 +9,7 @@ from PySide6.QtGui import QColor, QKeySequence, QLinearGradient, QPainter, QPixm
 from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QSizePolicy, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
+from .choices import pick_choices
 from .editor import ClassListDialog
 from .engine import Game, Outcome, StudentPicker, Tile
 from .i18n import team_name, tr
@@ -17,7 +18,7 @@ from .library import (BOARDS, BOXES, DEFAULT_ICON, KOREAN, KOREAN_KEYS, SYLLABLE
 from .sound import Sounds
 from .wheel import Wheel
 from .winner import Podium
-from .widgets import FitLabel, PictureView, Recording, Theme, TileButton, load_image
+from .widgets import ChoiceButton, FitLabel, PictureView, Recording, Theme, TileButton, load_image
 
 TEAM_COLOURS = ["#e63946", "#1d6fd1", "#2a9d4a", "#e07b00", "#8338ec", "#0a9396"]
 
@@ -432,14 +433,18 @@ class PlayScreen(QWidget):
         self.tile, self.hint_step = tile, 0
         self.question_label.setText(tile.question)
         self.picture.show_picture(tile.picture.path)
-        answer = tile.picture.answer
+        answer = tile.picture.solution
+        self._set_choices(pick_choices(tile.picture.choices, self.game.rng) if s.choices else [])
+        marked = any(c.right for c in self.choices)        # the answer is one of the choices
         self._set_answer("")
-        self.answer_label.setVisible(bool(answer or self.answer_label.text()))
+        self.answer_label.setVisible(bool(self.answer_label.text() or (answer and not marked)))
         self.show_answer.setVisible(bool(answer))
-        self.hint_button.setVisible(s.hints and any(c.isalnum() for c in answer))
+        self.hint_button.setVisible(s.hints and (len(self._wrong_choices()) > 1 if marked else
+                                                 any(c.isalnum() for c in answer)))
         self.hint_button.setEnabled(True)
         self.question_sound.setVisible(tile.sound is not None)
         self.answer_sound.setVisible(tile.picture.sound is not None)
+        self.answer_row.setVisible(not self.answer_label.isHidden() or not self.answer_sound.isHidden())
         if s.recordings and tile.sound and not is_video(tile.picture.path):
             self.recording.play(tile.sound)
         else:
@@ -470,14 +475,21 @@ class PlayScreen(QWidget):
         layout.addLayout(head, 2)
         self.picture = PictureView("#ffffff")
         layout.addWidget(self.picture, 9)
+        self.choices: list[ChoiceButton] = []
+        self.choice_panel = QWidget()
+        self.choice_grid = QGridLayout(self.choice_panel)
+        self.choice_grid.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.choice_panel, 4)
         self.answer_label = FitLabel("", self.theme.panel_text, self.theme.panel, biggest=80)
         self.answer_sound = big_button(tr("♪ Listen"), "#0a9396", lambda: self.recording.play(self.tile.picture.sound), 16)
         for b in (self.question_sound, self.answer_sound):     # as high as the text beside it
             b.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Ignored)
-        below = QHBoxLayout()
+        self.answer_row = QWidget()
+        below = QHBoxLayout(self.answer_row)
+        below.setContentsMargins(0, 0, 0, 0)
         below.addWidget(self.answer_label, 1)
         below.addWidget(self.answer_sound)
-        layout.addLayout(below, 2)
+        layout.addWidget(self.answer_row, 2)
         row = QHBoxLayout()
         self.back_button = big_button(tr("Close question"), "#666666", self._close_question, 16)
         self.timer_button = big_button(tr("Timer"), "#5a4fcf", self._start_timer)
@@ -502,10 +514,39 @@ class PlayScreen(QWidget):
     def _on(self, page) -> bool:
         return self.pages.currentWidget() is page
 
+    # -- multiple choice
+    def _set_choices(self, choices):
+        self._clear(self.choice_grid)
+        self.choices = [ChoiceButton("ABCDEF"[i], c.text, c.right, self.theme) for i, c in enumerate(choices)]
+        columns = 2 if len(choices) in (2, 4) else 3
+        for i in range(3):
+            self.choice_grid.setColumnStretch(i, int(i < columns))
+            self.choice_grid.setRowStretch(i, int(i * columns < len(choices)))
+        for i, b in enumerate(self.choices):
+            b.clicked.connect(lambda _=False, b=b: self._choose_answer(b))
+            self.choice_grid.addWidget(b, i // columns, i % columns)
+        self.choice_panel.setVisible(bool(choices))
+
+    def _wrong_choices(self) -> list[ChoiceButton]:
+        """Those that are still open."""
+        return [b for b in self.choices if not b.right and not b.state]
+
+    def _choose_answer(self, choice: ChoiceButton):
+        """Shows if a choice is right.  The teacher still decides with Correct or Wrong."""
+        if choice.right:
+            self._reveal()
+        elif any(b.right for b in self.choices):
+            choice.mark("wrong")
+            self.hint_button.setEnabled(len(self._wrong_choices()) > 1)
+            self.sounds.play("bad")
+
     def _reveal(self):
-        if self._on(self.question_page) and self.tile and self.tile.picture.answer:
+        if self._on(self.question_page) and self.tile and self.tile.picture.solution:
             self.timer.stop()
-            self._set_answer(self.tile.picture.answer)
+            self._set_answer(self.tile.picture.solution)
+            for b in self.choices:
+                if b.right:
+                    b.mark("right")
             self.hint_button.setEnabled(False)
             if self.folder.settings.recordings:
                 self.recording.play(self.tile.picture.sound)
@@ -522,7 +563,12 @@ class PlayScreen(QWidget):
     def _hint(self):
         if not self._on(self.question_page) or not self.hint_button.isVisible() or not self.hint_button.isEnabled():
             return
-        answer = self.tile.picture.answer
+        if any(b.right for b in self.choices):       # takes one wrong choice away
+            wrong = self._wrong_choices()
+            self.game.rng.choice(wrong).mark("out")
+            self.hint_button.setEnabled(len(wrong) > 2)
+            return
+        answer = self.tile.picture.solution
         self.hint_step += 1
         self._set_answer(hint_text(answer, self.hint_step))
         self.hint_button.setEnabled(hint_text(answer, self.hint_step + 1) != hint_text(answer, self.hint_step))
@@ -564,7 +610,7 @@ class PlayScreen(QWidget):
         if self.game.wrong():          # Jeopardy: the next team may try
             self.timer_button.setText(tr("Timer"))
             self._mark_attempted(tr("Nobody knows"), tr("Back to the board. The tile is used up."))
-        elif self.game.jeopardy and self.game.tile.picture.answer:
+        elif self.game.jeopardy and self.game.tile.picture.solution:
             self._mark_attempted(tr("Back to board"), "")
             self.correct_button.setEnabled(False)
             self.wrong_button.setEnabled(False)
@@ -749,7 +795,7 @@ class PlayScreen(QWidget):
             b.setStyleSheet(b.styleSheet().replace("#d62839", "#2a9d4a") if right else
                             b.styleSheet().replace("#2a9d4a", "#d62839"))
         self.judge_buttons = []
-        answer = self.final_tile.picture.answer
+        answer = self.final_tile.picture.solution
         row = self._team_rows(self.judge_page, tr("Who was right?"), answer or self.final_tile.question, judge)
         for i in range(len(self.right)):
             mark(i, False)
@@ -841,14 +887,14 @@ class PlayScreen(QWidget):
         self.review_picture.set_muted(not self.sounds.enabled)
         self.review_picture.show_picture(self.tile.picture.path)
         self.review_answer.setText(self._in_sentence(""))
-        self.review_show.setEnabled(bool(self.tile.picture.answer))
+        self.review_show.setEnabled(bool(self.tile.picture.solution))
         self.review_count.setText(tr("{n} of {total}", n=self.review_index + 1, total=len(missed)))
         self.review_back.setEnabled(self.review_index > 0)
         self.review_next.setEnabled(self.review_index < len(missed) - 1)
         self._show(self.review_page)
 
     def _reveal_review(self):
-        self.review_answer.setText(self._in_sentence(self.tile.picture.answer))
+        self.review_answer.setText(self._in_sentence(self.tile.picture.solution))
         self.review_show.setEnabled(False)
         if self.folder.settings.recordings:
             self.recording.play(self.tile.picture.sound)
