@@ -1,6 +1,7 @@
 """Multiple choice questions from text files."""
 import random
 import zipfile
+from pathlib import Path
 
 import pytest
 from PySide6.QtCore import QFile
@@ -160,7 +161,7 @@ def test_editor(app, game, monkeypatch, tmp_path):
     assert simple(read_choices(game.path / Q / "a cat.txt")) == ["*a cat", "a cow"]
     trash = []
     monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.Yes)
-    monkeypatch.setattr(QFile, "moveToTrash", lambda f: trash.append(f.rsplit("/", 1)[-1]) or True)
+    monkeypatch.setattr(QFile, "moveToTrash", lambda f: trash.append(Path(f).name) or True)
     (game.path / Q / "a tiger.png").rename(tmp_path / "gone.png")
     editor._remove_picture(game.path / Q / "a tiger.png")
     assert trash == ["a tiger.png", "a tiger.txt"]
