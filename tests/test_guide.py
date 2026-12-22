@@ -20,7 +20,7 @@ def test_styles():
     for name in STYLES:
         use_style(settings, name)
         assert style_of(settings) == name
-    settings.mystery = False
+    settings.after_correct = "effect"
     assert style_of(settings) == ""
 
 
@@ -94,10 +94,11 @@ def test_style_on_the_options_page(app, make_game):
     editor.styles._clicked("party")
     assert editor.option_boxes["scramble"].isChecked() and editor.option_boxes["max_points"].value() == 10
     assert style_of(GameFolder(folder.path).settings) == "party"
-    editor.option_boxes["mystery"].setChecked(False)
+    editor.option_boxes["after_correct"].setCurrentIndex(2)
+    assert GameFolder(folder.path).settings.after_correct == "board"
     assert editor.styles.style_name == "" and not any(b.isChecked() for b in editor.styles.buttons.values())
     editor.styles._clicked("normal")
-    assert style_of(GameFolder(folder.path).settings) == "normal" and editor.option_boxes["mystery"].isChecked()
+    assert style_of(GameFolder(folder.path).settings) == "normal" and editor.option_boxes["after_correct"].currentData() == "boxes"
 
 
 def test_every_file_window_opens(app, make_game, monkeypatch):

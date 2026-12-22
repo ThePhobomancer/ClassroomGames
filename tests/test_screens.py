@@ -73,12 +73,29 @@ def test_question_with_sentence_hint_and_recordings(window, make_game):
 
 
 def test_everything_switched_off(window, make_game):
-    s = play(window, make_game(PETS), hints=False, sentences=False, mystery=False, final_round=False,
+    s = play(window, make_game(PETS), hints=False, sentences=False, after_correct="effect", final_round=False,
              questions={"What is it": {"sentence": "It is ___."}})
     s._open(s.game.tiles[0])
     assert s.answer_label.text() == "" and not s.hint_button.isVisible() and not s.question_sound.isVisible()
     s._correct()
     assert s.outcome.done and not s.boxes.isVisible()
+
+
+@pytest.mark.parametrize("board", ["letters", "numbers", "korean", "jeopardy"])
+def test_straight_back_to_the_board(window, make_game, board):
+    s = play(window, make_game(QUIZ), board=board, after_correct="board", teams=["A", "B"], final_round=False)
+    first = s.game.tiles[0]
+    s._open(first)
+    s._correct()
+    assert s.pages.currentWidget() is s.board_page and first.used and s.outcome is None
+    if board == "jeopardy":
+        assert s.game.teams[0].score == first.value and s.game.current == 1
+    s._undo()
+    assert not first.used and not any(t.score for t in s.game.teams)
+    for tile in s.game.tiles:
+        s._open(tile)
+        s._correct()
+    assert s.pages.currentWidget() is s.final_page
 
 
 def test_mystery_boxes(window, make_game):

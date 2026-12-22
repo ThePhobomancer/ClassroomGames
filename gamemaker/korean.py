@@ -338,13 +338,18 @@ KOREAN_TEXTS = {
     "Hint button": "힌트 버튼",
     "Practice sentences": "연습 문장",
     "Play recordings by themselves": "녹음 자동 재생",
-    "Three mystery boxes after\nevery correct answer": "정답을 맞힐 때마다\n미스터리 상자 세 개",
+    "After a correct answer": "정답을 맞힌 다음",
+    "Three mystery boxes": "미스터리 상자 세 개",
+    "One reward or effect": "보상이나 효과 하나",
+    "Straight back to the board": "바로 게임판으로",
     "Jeopardy: final round with bets": "제퍼디: 점수를 거는\n마지막 라운드",
     "Jeopardy: winner screen with\npodium and confetti": "제퍼디: 시상대와 꽃가루가\n나오는 우승 화면",
     "Hints show the answer letter by letter. The mystery boxes hide a reward, a special effect and a bad effect. "
-    "When they are off, the chances on the left are used.":
+    "One reward or effect uses the chances on the left. Straight back to the board shows neither; "
+    "Jeopardy still adds the points of the tile.":
         "힌트는 답을 한 글자씩 보여 줍니다. 미스터리 상자에는 보상, 특수 효과, 나쁜 효과가 숨어 있습니다. "
-        "상자를 끄면 왼쪽의 비율을 사용합니다.",
+        "보상이나 효과 하나를 고르면 왼쪽의 비율을 사용합니다. 바로 게임판으로를 고르면 둘 다 나오지 않지만, "
+        "제퍼디에서는 칸의 점수를 그대로 더합니다.",
     "Saved": "저장됨",
     "The background picture is set.": "배경 그림을 정했습니다.",
     "the background picture": "배경 그림",

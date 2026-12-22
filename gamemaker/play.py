@@ -548,7 +548,13 @@ class PlayScreen(QWidget):
             return
         self.timer.stop()
         self._stop_media()
-        self._show_effect(self.game.correct())
+        outcome = self.game.correct()
+        if outcome:
+            self._show_effect(outcome)
+        else:
+            self.sounds.play("reward")
+            self._refresh_teams()
+            self._next_turn()
 
     def _wrong(self):
         if not self._on(self.question_page) or self.final_tile or not self.wrong_button.isEnabled():

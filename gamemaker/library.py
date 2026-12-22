@@ -78,13 +78,16 @@ JEOPARDY_POINTS = (200, 400, 600, 800, 1000)
 
 # Ready-made options.  "normal" is what a new game has anyway.
 STYLES = {
-    "quick": {"scramble": False, "mystery": False, "final_round": False, "winner_screen": False,
+    "quick": {"scramble": False, "after_correct": "effect", "final_round": False, "winner_screen": False,
               "chance_reward": 100, "chance_special": 0, "chance_bad": 0, "max_points": 3},
-    "normal": {"scramble": False, "mystery": True, "final_round": True, "winner_screen": True,
+    "normal": {"scramble": False, "after_correct": "boxes", "final_round": True, "winner_screen": True,
                "chance_reward": 60, "chance_special": 25, "chance_bad": 15, "max_points": 5},
-    "party": {"scramble": True, "mystery": True, "final_round": True, "winner_screen": True,
+    "party": {"scramble": True, "after_correct": "boxes", "final_round": True, "winner_screen": True,
               "chance_reward": 40, "chance_special": 35, "chance_bad": 25, "max_points": 10},
 }
+
+# what comes after a correct answer -> label shown to the teacher
+AFTER_CORRECT = {"boxes": "Three mystery boxes", "effect": "One reward or effect", "board": "Straight back to the board"}
 
 # action -> label shown to the teacher
 SPECIAL_ACTIONS = {
@@ -307,7 +310,7 @@ class Settings:
     hints: bool = True             # the Hint button
     sentences: bool = True         # sentence practice, where a question has a sentence
     recordings: bool = True        # play recordings by themselves; the buttons are always there
-    mystery: bool = True           # three closed boxes after every correct answer
+    after_correct: str = "boxes"   # see AFTER_CORRECT
     final_round: bool = True       # Jeopardy only
     winner_screen: bool = True     # Jeopardy only: podium and confetti
     student_class: str = ""        # class list for the student picker, "" = no picker
@@ -325,6 +328,8 @@ class Settings:
             value, default = data.get(f.name), getattr(out, f.name)
             if type(value) is type(default):
                 setattr(out, f.name, value)
+        if out.after_correct not in AFTER_CORRECT or "after_correct" not in data:
+            out.after_correct = "effect" if data.get("mystery") is False else "boxes"     # as version 0.1.0 saved it
         if out.board not in BOARDS:
             out.board = "letters"
         out.tiles = min(max(out.tiles, 0), 60)

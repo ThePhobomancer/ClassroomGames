@@ -113,7 +113,8 @@ Extras, each with its own switch under Options:
 - **Hints** show the answer letter by letter.
 - **Practice sentences:** write `It is ___.` for a question, and the answer goes into the gap.
 - **Mystery boxes:** after a correct answer the team opens one of three boxes. They hide a reward, a special effect
-  and a bad effect.
+  and a bad effect. Under **After a correct answer** you can also choose one reward or effect without boxes, or go
+  straight back to the board. Jeopardy still adds the points of the tile.
 - **Final round** (Jeopardy): every team bets points on one last question, which was not on the board. A team that is
   behind can still bet as much as the best tile.
 

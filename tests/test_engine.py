@@ -108,7 +108,7 @@ def test_points_can_be_left_out(make_game):
 
 def test_correct_answer_always_earns_the_tile(make_game):
     g = Game(make_game(categories() | {"Bad Effects": ["Bomb 1.png"]}, board="jeopardy", chance_reward=0,
-                       chance_bad=100, mystery=False, teams=["A", "B"]))
+                       chance_bad=100, after_correct="effect", teams=["A", "B"]))
     g.open(next(t for t in g.tiles if t.value == 800))
     assert g.correct().text == "Oh no! A loses 100 points!"
     assert scores(g) == [700, 0]
@@ -183,13 +183,13 @@ def test_jeopardy_wrong_answers(make_game):
 
 
 @pytest.mark.parametrize("board", ["letters", "numbers", "jeopardy"])
-@pytest.mark.parametrize("teams, mystery", [(2, True), (6, False)])
-def test_random_games_reach_the_end(make_game, board, teams, mystery):
+@pytest.mark.parametrize("teams, after", [(2, "boxes"), (6, "effect")])
+def test_random_games_reach_the_end(make_game, board, teams, after):
     files = {"Rewards": ["Star 2.png", "Coin.png"], "Bad Effects": ["Bomb.png", "all.png", "skip.png", "half.png"],
              "Special Effects": ["a.png", "swap.png", "steal 2.png", "battle.png", "double.png", "mystery.png",
                                  "blast.png", "again.png", "everyone.png"]}
     folder = make_game(content() | files, board=board, teams=[f"T{i}" for i in range(teams)],
-                       chance_reward=20, chance_special=50, chance_bad=30, mystery=mystery)
+                       chance_reward=20, chance_special=50, chance_bad=30, after_correct=after)
     for seed in range(60):
         g, rng = Game(folder, seed=seed), random.Random(seed)
         while not g.finished:

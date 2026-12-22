@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
 from .i18n import LANGUAGES, language, pictures, tr
-from .library import (BAD, BAD_ACTIONS, BOARDS, BOXES, DEFAULT_ICON, ICONS, IMAGE_EXTS, JEOPARDY_POINTS, KIND_FOLDER, QUESTIONS, REWARDS, SOUND_EXTS, SPECIAL, SPECIAL_ACTIONS, STYLES, VIDEO_EXTS,
+from .library import (AFTER_CORRECT, BAD, BAD_ACTIONS, BOARDS, BOXES, DEFAULT_ICON, ICONS, IMAGE_EXTS, JEOPARDY_POINTS, KIND_FOLDER, QUESTIONS, REWARDS, SOUND_EXTS, SPECIAL, SPECIAL_ACTIONS, STYLES, VIDEO_EXTS,
                       GameFolder, Library, fold, icon_label, is_image, is_media,
                       is_sound, question_folders_in, sound_for, style_of, use_style)
 from .flashcards import CARD_STYLES, GRIDS, PAPERS, make_pdf, printable
@@ -1096,6 +1096,7 @@ class EditorScreen(QWidget):
                 w.addItem(tr(label), key)
             w.setCurrentIndex(max(0, w.findData(getattr(s, name))))
             w.currentIndexChanged.connect(lambda _: self._set(name, w.currentData()))
+            self.option_boxes[name] = w
             return w
 
         board = QGroupBox(tr("Board"))
@@ -1133,14 +1134,16 @@ class EditorScreen(QWidget):
         form2.addRow(hint2)
         extras = QGroupBox(tr("Extras"))
         form3 = QVBoxLayout(extras)
+        form3.addWidget(QLabel(tr("After a correct answer")))
+        form3.addWidget(combo("after_correct", AFTER_CORRECT.items()))
         for name, text in (("hints", tr("Hint button")), ("sentences", tr("Practice sentences")),
                            ("recordings", tr("Play recordings by themselves")),
-                           ("mystery", tr("Three mystery boxes after\nevery correct answer")),
                            ("final_round", tr("Jeopardy: final round with bets")),
                            ("winner_screen", tr("Jeopardy: winner screen with\npodium and confetti"))):
             form3.addWidget(check(name, text))
         hint3 = QLabel(tr("Hints show the answer letter by letter. The mystery boxes hide a reward, a special effect "
-                       "and a bad effect. When they are off, the chances on the left are used."))
+                       "and a bad effect. One reward or effect uses the chances on the left. Straight back to the board "
+                       "shows neither; Jeopardy still adds the points of the tile."))
         hint3.setObjectName("hint")
         hint3.setWordWrap(True)
         form3.addWidget(hint3)
@@ -1164,7 +1167,12 @@ class EditorScreen(QWidget):
         for option in STYLES[name]:
             box, value = self.option_boxes[option], getattr(self.game.settings, option)
             box.blockSignals(True)
-            box.setChecked(value) if isinstance(box, QCheckBox) else box.setValue(value)
+            if isinstance(box, QCheckBox):
+                box.setChecked(value)
+            elif isinstance(box, QComboBox):
+                box.setCurrentIndex(box.findData(value))
+            else:
+                box.setValue(value)
             box.blockSignals(False)
         self.save()
 
