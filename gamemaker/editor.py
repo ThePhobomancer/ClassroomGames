@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QListWidgetItem, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox,
                                QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
-from .library import (BAD, BAD_ACTIONS, BOARDS, DEFAULT_ICON, ICONS, IMAGE_EXTS, JEOPARDY_POINTS, KIND_FOLDER, REWARDS, SOUND_EXTS, SPECIAL, SPECIAL_ACTIONS, VIDEO_EXTS,
+from .library import (BAD, BAD_ACTIONS, BOARDS, BOXES, DEFAULT_ICON, ICONS, IMAGE_EXTS, JEOPARDY_POINTS, KIND_FOLDER, REWARDS, SOUND_EXTS, SPECIAL, SPECIAL_ACTIONS, VIDEO_EXTS,
                       GameFolder, Library, icon_label, is_image, is_media,
                       is_sound, points_of, sound_for)
 from .widgets import THEMES, Recording, thumbnail
@@ -412,7 +412,15 @@ class EditorScreen(QWidget):
                 ("special", SPECIAL, "Surprises such as swapping or stealing points."),
                 ("bad", BAD, "Bombs and other bad luck.")):
             self.tabs.addTab(self._effects_tab(kind, text), label)
-        self.tabs.addTab(self._icons_tab(), "Question Icons")
+        self.icon_grids: dict[str, PictureGrid] = {}
+        self.tabs.addTab(self._icons_tab(
+            ICONS, "Your own pictures for the letter and number boards. The picture named “default” is the normal look "
+            "of every tile, with the letter or number written on it. A picture named “A” or “7” replaces that letter "
+            "or number.", "icon_labels", "Write the letter or number on pictures that replace one"), "Question Icons")
+        self.tabs.addTab(self._icons_tab(
+            BOXES, "Your own pictures for the three closed mystery boxes. The picture named “default” is used for all "
+            "of them. Pictures named “1”, “2” and “3” give each box its own look.",
+            "box_labels", "Write a question mark on the pictures"), "Mystery Boxes")
         self.tabs.addTab(self._options_tab(), "Options")
         layout.addWidget(self.tabs, 1)
         self.refresh()
@@ -442,7 +450,8 @@ class EditorScreen(QWidget):
         self._show_question()
         for kind in self.effect_grids:
             self._show_effects(kind)
-        self._show_icons()
+        for which in self.icon_grids:
+            self._show_icons(which)
         self._check()
 
     def _check(self):
@@ -804,35 +813,33 @@ class EditorScreen(QWidget):
             ("Without reward pictures, the game shows a star." if kind == "reward" else
              "Without pictures here, the game leaves these out."))
 
-    # -- pictures for the letters and numbers
-    def _icons_tab(self) -> QWidget:
+    # -- pictures for the tiles and the mystery boxes
+    def _icons_tab(self, which: str, text: str, setting: str, option: str) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
         row = QHBoxLayout()
-        hint = QLabel("Your own pictures for the letter and number boards. The picture named “default” "
-                      "is the normal look of every tile, with the letter or number written on it. A picture named "
-                      "“A” or “7” replaces that letter or number.")
+        hint = QLabel(text)
         hint.setObjectName("hint")
         hint.setWordWrap(True)
         row.addWidget(hint, 1)
         row.addWidget(button("Add pictures…", lambda: self._add_icons(
-            QFileDialog.getOpenFileNames(self, "Choose pictures", "", PICTURE_FILTER)[0]), "primary"))
+            which, QFileDialog.getOpenFileNames(self, "Choose pictures", "", PICTURE_FILTER)[0]), "primary"))
         layout.addLayout(row)
-        labels = QCheckBox("Write the letter or number on pictures that replace one",
-                           checked=self.game.settings.icon_labels)
-        labels.toggled.connect(lambda v: self._set("icon_labels", v))
+        labels = QCheckBox(option, checked=getattr(self.game.settings, setting))
+        labels.toggled.connect(lambda v: self._set(setting, v))
         layout.addWidget(labels)
-        self.icon_grid = PictureGrid()
-        self.icon_grid.dropped.connect(lambda paths: self._add_icons(
-            [f for p in paths for f in (sorted(p.iterdir()) if p.is_dir() else [p])]))
-        layout.addWidget(self.icon_grid, 1)
+        grid = PictureGrid()
+        grid.dropped.connect(lambda paths: self._add_icons(
+            which, [f for p in paths for f in (sorted(p.iterdir()) if p.is_dir() else [p])]))
+        layout.addWidget(grid, 1)
+        self.icon_grids[which] = grid
         return page
 
-    def _add_icons(self, files):
+    def _add_icons(self, which: str, files):
         files = [f for f in map(Path, files) if is_image(f)]
         if files:
             try:
-                folder = self.game.ensure_folder(ICONS)
+                folder = self.game.ensure_folder(which)
             except OSError as err:
                 return show_error(self, err)
             self._copy_into(folder, files)
@@ -844,26 +851,26 @@ class EditorScreen(QWidget):
             show_error(self, err)
         QTimer.singleShot(0, self.refresh)
 
-    def _show_icons(self):
-        named, unused = self.game.icons()
+    def _show_icons(self, which: str):
+        named, unused = self.game.icons(which)
         cards = []
         order = sorted(named, key=lambda n: (n != DEFAULT_ICON, n.isdigit(), n.zfill(2)))
         for path in [named[n] for n in order] + unused:
             card, layout = picture_card(path, self._remove_picture)
-            label = icon_label(path)
-            if label == DEFAULT_ICON:
-                layout.addWidget(QLabel("Normal look of the tiles"))
-            elif label:
-                layout.addWidget(QLabel(f"Replaces {label}"))
-            else:
+            if path in unused:
                 note = QLabel(f"“{path.name}” is not used")
                 note.setTextFormat(Qt.PlainText)
                 note.setWordWrap(True)
                 layout.addWidget(note)
                 layout.addWidget(button("Use as default", lambda p=path: self._make_default(p)))
+            elif icon_label(path) == DEFAULT_ICON:
+                layout.addWidget(QLabel("Normal look of the " + ("tiles" if which == ICONS else "boxes")))
+            else:
+                layout.addWidget(QLabel(("Replaces " if which == ICONS else "Box ") + icon_label(path)))
             cards.append(card)
-        self.icon_grid.set_cards(cards, "Drag pictures here, or click “Add pictures”. Without pictures, the board "
-                                        "shows normal letters and numbers.")
+        self.icon_grids[which].set_cards(
+            cards, "Drag pictures here, or click “Add pictures”. Without pictures, " +
+            ("the board shows normal letters and numbers." if which == ICONS else "the boxes show a question mark."))
 
     # -- options
     def _options_tab(self) -> QWidget:

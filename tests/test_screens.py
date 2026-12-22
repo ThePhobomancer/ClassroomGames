@@ -88,6 +88,17 @@ def test_mystery_boxes(window, make_game):
     assert s.pages.currentWidget() is s.final_page
 
 
+@pytest.mark.parametrize("marks", [True, False])
+def test_pictures_on_mystery_boxes(window, make_game, marks):
+    s = play(window, make_game(PETS | {"mysterybox": ["default.png", "2.png"]}), box_labels=marks)
+    s._open(s.game.tiles[0])
+    s._correct()
+    boxes = [b for b in s.boxes.findChildren(TileButton) if b.isVisible()]
+    assert [b.image.isNull() for b in boxes] == [False] * 3 and {b.show_label for b in boxes} == {marks}
+    boxes[2].click()
+    assert s.outcome.effect.action != "mystery"
+
+
 def test_final_round(window, make_game):
     s = play(window, make_game(QUIZ), board="jeopardy", teams=["A", "B"])
     s.game.teams[0].score = 1000

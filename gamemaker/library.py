@@ -16,6 +16,9 @@ A game is an ordinary folder:
         questionicon/       <- optional pictures for the letters and numbers
         A.png               replaces the letter A
         default.png         the button for all other letters and numbers
+    mysterybox/         <- optional pictures for the closed mystery boxes
+        default.png         all three boxes
+        1.png               only the first box
 
 In a Jeopardy game each question folder is a category, and the pictures are in
 folders named after their points:
@@ -43,12 +46,15 @@ SETTINGS_FILE = "game.json"
 
 QUESTIONS, REWARDS, SPECIAL, BAD = "Questions", "Rewards", "Special Effects", "Bad Effects"
 ICONS = "questionicon"
+BOXES = "mysterybox"
 DEFAULT_ICON = "default"
+BOX_LABELS = ("1", "2", "3", DEFAULT_ICON)
 _ALIASES = {
     QUESTIONS: {"questions", "question", "question images"},
     REWARDS: {"rewards", "reward", "reward images"},
     SPECIAL: {"special effects", "special effect", "special", "special effect images"},
     ICONS: {"questionicon", "questionicons", "question icon", "question icons"},
+    BOXES: {"mysterybox", "mysteryboxes", "mystery box", "mystery boxes"},
     BAD: {"bad effects", "bad effect", "bad", "bad effect images"},
 }
 KIND_FOLDER = {"reward": REWARDS, "special": SPECIAL, "bad": BAD}
@@ -246,6 +252,7 @@ class Settings:
     theme: str = "Sky"
     sound: bool = True
     icon_labels: bool = False      # write the letter on pictures that replace one, such as A.png
+    box_labels: bool = False       # write "?" on the pictures of the mystery boxes
     hints: bool = True             # the Hint button
     sentences: bool = True         # sentence practice, where a question has a sentence
     recordings: bool = True        # play recordings by themselves; the buttons are always there
@@ -359,7 +366,7 @@ class GameFolder:
     def question_dirs(self) -> list[Path]:
         root = self.folder(QUESTIONS)
         if root is None:
-            effects = {self.folder(w) for w in (REWARDS, SPECIAL, BAD, ICONS)}
+            effects = {self.folder(w) for w in (REWARDS, SPECIAL, BAD, ICONS, BOXES)}
             dirs = [p for p in self.path.iterdir() if p.is_dir() and p not in effects] \
                 if self.path.is_dir() else []
         else:
@@ -409,12 +416,12 @@ class GameFolder:
         """background.* or cover.* in the game folder."""
         return next((p for p in list_images(self.path) if p.stem.casefold() == stem), None)
 
-    def icons(self) -> tuple[dict[str, Path], list[Path]]:
-        """Pictures for the board by letter, number or 'default', and those with a name that is not used."""
+    def icons(self, which: str = ICONS) -> tuple[dict[str, Path], list[Path]]:
+        """Pictures by letter, number or 'default', and those with a name that is not used."""
         named, unused = {}, []
-        for p in list_images(self.folder(ICONS)):
+        for p in list_images(self.folder(which)):
             label = icon_label(p)
-            if label:
+            if label and (which == ICONS or label in BOX_LABELS):
                 named.setdefault(label, p)
             else:
                 unused.append(p)
@@ -582,7 +589,7 @@ class Library:
 
     def create(self, name: str, board: str = "letters") -> GameFolder:
         path = free_path(self.root, safe_name(name))
-        for which in (QUESTIONS, REWARDS, SPECIAL, BAD, ICONS):
+        for which in (QUESTIONS, REWARDS, SPECIAL, BAD, ICONS, BOXES):
             (path / which).mkdir(parents=True)
         game = GameFolder(path)
         game.settings.board = board

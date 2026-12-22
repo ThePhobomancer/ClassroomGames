@@ -34,6 +34,7 @@ Unit 4 Transport/
     Special Effects/    Steal 2.png    a word such as steal, swap, battle or double sets the effect
     Bad Effects/        Bomb 3.png
     questionicon/       default.png  A.png   optional pictures for the letters and numbers
+    mysterybox/         default.png  1.png   optional pictures for the three mystery boxes
 ```
 
 Recordings are optional sound files (MP3, WAV, M4A, OGG) beside the pictures: `by bus.mp3` goes with `by bus.png`,
@@ -43,6 +44,9 @@ replaces its sound.
 In `questionicon`, the picture named `default` is the normal look of every tile, with the letter or number written
 on it. A picture named after a letter or number (`A.png`, `7.png`) replaces that one. An option on the Question
 Icons page writes the letter or number on those pictures too.
+
+In `mysterybox`, the picture named `default` is used for all three closed boxes. `1.png`, `2.png` and `3.png` give
+each box its own picture.
 
 For **Jeopardy**, each folder is a category, with a folder for each number of points:
 
@@ -86,7 +90,7 @@ Nobody is picked twice before everybody had a turn. The names stay on your compu
 
 | Mystery boxes | Final round | Student picker |
 |---|---|---|
-| ![Three closed boxes with question marks](docs/images/mystery.png) | ![Three teams place their bets](docs/images/final-round.png) | ![A wheel with the names of students](docs/images/student-picker.png) |
+| ![Three mystery boxes with their own pictures: a diamond, a gift and a crown](docs/images/mystery.png) | ![Three teams place their bets](docs/images/final-round.png) | ![A wheel with the names of students](docs/images/student-picker.png) |
 
 Keys: a letter or number opens that tile, `Space` shows the answer, `C` correct, `X` wrong, `T` timer, `H` hint, `F2` pick a student,
 `Ctrl+Z` undo, `F11` full screen.

@@ -103,8 +103,10 @@ def main():
                     target.mkdir(exist_ok=True)
                 draw(icons, name, target / f"{title}.png")
         (OUT / game / "questionicon").mkdir()
+        (OUT / game / "mysterybox").mkdir()
         if settings["board"] == "numbers":
             draw(icons, "balloon", OUT / game / "questionicon/default.png")
+            draw(icons, "wrapped-gift", OUT / game / "mysterybox/default.png")
         (OUT / game / "game.json").write_text(json.dumps(settings, indent=2), encoding="utf-8")
     with tempfile.TemporaryDirectory() as tmp:
         animate(icons, Path(tmp))

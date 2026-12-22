@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from gamemaker.library import (GameFolder, Library, answer_text, fill_sentence, hint_text, parse_effect, safe_name,
+from gamemaker.library import (BOXES, GameFolder, Library, answer_text, fill_sentence, hint_text, parse_effect, safe_name,
                                sound_for)
 from pathlib import Path
 
@@ -186,8 +186,16 @@ def test_choosing_another_default_icon(make_game):
     assert named["default"].name == "default.jpg" and [p.name for p in unused] == ["old default.png"]
 
 
-def test_new_games_have_a_questionicon_folder(tmp_path):
-    assert (Library(tmp_path / "games", tmp_path / "c.json").create("X").path / "questionicon").is_dir()
+def test_mystery_box_pictures(make_game):
+    g = make_game({"Animals": ["cat.png"], "mysterybox": ["default.gif", "2.png", "4.png", "A.png"]})
+    named, unused = g.icons(BOXES)
+    assert set(named) == {"default", "2"} and [p.name for p in unused] == ["4.png", "A.png"]
+    assert g.icons() == ({}, []) and [q.text for q in g.questions()] == ["Animals"]
+
+
+def test_new_games_have_folders_for_icons(tmp_path):
+    path = Library(tmp_path / "games", tmp_path / "c.json").create("X").path
+    assert (path / "questionicon").is_dir() and (path / "mysterybox").is_dir()
 
 
 @pytest.mark.parametrize("answer, steps", [

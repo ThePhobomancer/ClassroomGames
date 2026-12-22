@@ -11,7 +11,7 @@ from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLab
 
 from .editor import ClassListDialog
 from .engine import Game, Outcome, StudentPicker, Tile
-from .library import (BOARDS, DEFAULT_ICON, GameFolder, Library, fill_sentence, hint_text, is_video, sound_for)
+from .library import (BOARDS, BOXES, DEFAULT_ICON, GameFolder, Library, fill_sentence, hint_text, is_video, sound_for)
 from .sound import Sounds
 from .wheel import Wheel
 from .widgets import FitLabel, PictureView, Recording, Theme, TileButton, load_image
@@ -599,8 +599,11 @@ class PlayScreen(QWidget):
         self.effect_picture.show_picture(effect.path, "★")
         self._clear(self.box_row)
         if mystery:
+            pictures = self.folder.icons(BOXES)[0]
             for i in range(3):
-                b = TileButton("?", self.theme)
+                own = pictures.get(str(i + 1)) or pictures.get(DEFAULT_ICON)
+                b = TileButton("?", self.theme, own, show_label=own is None or self.folder.settings.box_labels)
+                b.setAccessibleName(f"Mystery box {i + 1}")
                 b.clicked.connect(lambda _=False, n=i: self._show_effect(self.game.open_box(n)))
                 self.box_row.addWidget(b, 1)
         self._effect_buttons()
