@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, QUrl
+from PySide6.QtCore import QObject, QPointF, QRectF, QSize, Qt, QUrl
 from PySide6.QtGui import (QColor, QFont, QFontMetricsF, QImage, QImageReader, QLinearGradient, QMovie,
                            QPainter, QPainterPath, QPen, QPixmap)
 from PySide6.QtWidgets import QAbstractButton, QSizePolicy, QWidget
@@ -265,6 +265,38 @@ class PictureView(QWidget):
             self._scaled.setDevicePixelRatio(ratio)
         s = self._scaled.deviceIndependentSize()
         p.drawPixmap(int(rect.center().x() - s.width() / 2), int(rect.center().y() - s.height() / 2), self._scaled)
+
+
+class Recording(QObject):
+    """Plays the teacher's sound files."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self._player = None
+        self.muted = False
+
+    def play(self, path: Path | None) -> None:
+        if path is None or QMediaPlayer is None:
+            return
+        if self._player is None:
+            self._player, self._audio = QMediaPlayer(self), QAudioOutput(self)
+            self._player.setAudioOutput(self._audio)
+        self._audio.setMuted(self.muted)
+        self._player.stop()
+        self._player.setSource(QUrl())      # so that the same file starts again
+        self._player.setSource(QUrl.fromLocalFile(str(path)))
+        self._player.play()
+
+    def stop(self) -> None:
+        """Also lets go of the file, so that Windows can move or delete it."""
+        if self._player:
+            self._player.stop()
+            self._player.setSource(QUrl())
+
+    def set_muted(self, muted: bool) -> None:
+        self.muted = muted
+        if self._player:
+            self._audio.setMuted(muted)
 
 
 class TileButton(QAbstractButton):

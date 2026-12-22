@@ -2,7 +2,7 @@ import random
 
 import pytest
 
-from gamemaker.engine import Game
+from gamemaker.engine import Game, StudentPicker
 from gamemaker.library import Effect
 
 
@@ -108,7 +108,7 @@ def test_points_can_be_left_out(make_game):
 
 def test_correct_answer_always_earns_the_tile(make_game):
     g = Game(make_game(categories() | {"Bad Effects": ["Bomb 1.png"]}, board="jeopardy", chance_reward=0,
-                       chance_bad=100, teams=["A", "B"]))
+                       chance_bad=100, mystery=False, teams=["A", "B"]))
     g.open(next(t for t in g.tiles if t.value == 800))
     assert g.correct().text == "Oh no! A loses 100 points!"
     assert scores(g) == [700, 0]
@@ -183,13 +183,13 @@ def test_jeopardy_wrong_answers(make_game):
 
 
 @pytest.mark.parametrize("board", ["letters", "numbers", "jeopardy"])
-@pytest.mark.parametrize("teams", [2, 6])
-def test_random_games_reach_the_end(make_game, board, teams):
+@pytest.mark.parametrize("teams, mystery", [(2, True), (6, False)])
+def test_random_games_reach_the_end(make_game, board, teams, mystery):
     files = {"Rewards": ["Star 2.png", "Coin.png"], "Bad Effects": ["Bomb.png", "all.png", "skip.png", "half.png"],
              "Special Effects": ["a.png", "swap.png", "steal 2.png", "battle.png", "double.png", "mystery.png",
                                  "blast.png", "again.png", "everyone.png"]}
     folder = make_game(content() | files, board=board, teams=[f"T{i}" for i in range(teams)],
-                       chance_reward=20, chance_special=50, chance_bad=30)
+                       chance_reward=20, chance_special=50, chance_bad=30, mystery=mystery)
     for seed in range(60):
         g, rng = Game(folder, seed=seed), random.Random(seed)
         while not g.finished:
@@ -201,7 +201,8 @@ def test_random_games_reach_the_end(make_game, board, teams):
             else:
                 out = g.correct()
                 if out.effect.action == "mystery":
-                    out = g.open_mystery()
+                    assert len(g.boxes) == 3
+                    out = g.open_box(rng.randrange(3))
                     assert out.effect.action != "mystery"
                 if out.choices:
                     assert scores(g)[g.answering] == before[g.answering] + g.tile.value
@@ -209,3 +210,47 @@ def test_random_games_reach_the_end(make_game, board, teams):
                 assert out.done and out.text
             g.end_turn()
             assert g.current in range(teams) and len(g.teams) == (teams if board == "jeopardy" else 0)
+
+
+def test_mystery_boxes_hold_one_of_each(make_game):
+    files = {"Rewards": ["Star.png"], "Special Effects": ["Mystery.png", "Swap.png"], "Bad Effects": ["Bomb.png"]}
+    for seed in range(20):
+        g = Game(make_game(content() | files), seed=seed)
+        g.open(g.tiles[0])
+        assert g.correct().effect.action == "mystery"
+        assert sorted(e.kind for e in g.boxes) == ["bad", "reward", "special"]
+        assert "mystery" not in [e.action for e in g.boxes]
+
+
+def test_mystery_boxes_without_bad_effects(make_game):
+    g = Game(make_game(content() | {"Rewards": ["Star.png"], "Bad Effects": ["Bomb.png"]}, chance_bad=0), seed=1)
+    g.open(g.tiles[0])
+    g.correct()
+    assert [e.kind for e in g.boxes] == ["reward"] * 3
+    g = Game(make_game(content(), name="No effects"), seed=1)
+    g.open(g.tiles[0])
+    g.correct()
+    assert g.open_box(2).done
+
+
+def test_final_round(make_game):
+    g = Game(make_game(categories(2), board="jeopardy", teams=["A", "B", "C"]), seed=3)
+    final = g.final_question()
+    assert final.picture.points == 1000 and final.picture.path not in {t.picture.path for t in g.tiles}
+    g.teams[0].score, g.teams[1].score = 3000, -200
+    assert [g.most_bet(i) for i in range(3)] == [3000, 1000, 1000]
+    g.finish_final([3000, 500, 99999], [False, True, True])
+    assert scores(g) == [0, 300, 1000]
+    g.undo()
+    assert scores(g) == [3000, -200, 0]
+
+
+def test_final_round_when_every_picture_was_used(make_game):
+    assert Game(make_game({"Questions/A/200": ["x.png"]}, board="jeopardy")).final_question().question == "A"
+
+
+def test_everybody_gets_a_turn():
+    picker = StudentPicker(["Amy", " Bo ", "", "Cy", "Amy"], random.Random(1))
+    assert picker.names == ["Amy", "Bo", "Cy"]
+    for _ in range(5):
+        assert sorted(picker.pick() for _ in range(3)) == ["Amy", "Bo", "Cy"]

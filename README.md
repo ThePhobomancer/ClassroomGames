@@ -30,8 +30,13 @@ Unit 4 Transport/
     questionicon/       default.png  A.png   optional pictures for the letters and numbers
 ```
 
+Recordings are optional sound files (MP3, WAV, M4A, OGG) beside the pictures: `by bus.mp3` goes with `by bus.png`,
+and `question.mp3` in a question folder is the question itself. A recording beside a reward or effect picture
+replaces its sound.
+
 In `questionicon`, the picture named `default` is the normal look of every tile, with the letter or number written
-on it. A picture named after a letter or number (`A.png`, `7.png`) replaces that one completely.
+on it. A picture named after a letter or number (`A.png`, `7.png`) replaces that one. An option on the Question
+Icons page writes the letter or number on those pictures too.
 
 For **Jeopardy**, each folder is a category, with a folder for each number of points:
 
@@ -57,7 +62,19 @@ For **Jeopardy**, each folder is a category, with a folder for each number of po
 | Points | shown, but the teacher keeps the score | added and taken away automatically |
 | Wrong answer | back to the board | the team loses the points and the next team may try |
 
-Keys: a letter or number opens that tile, `Space` shows the answer, `C` correct, `X` wrong, `T` timer,
+Extras, each with its own switch under Options:
+
+- **Hints** show the answer letter by letter.
+- **Practice sentences:** write `It is ___.` for a question, and the answer goes into the gap.
+- **Mystery boxes:** after a correct answer the team opens one of three boxes. They hide a reward, a special effect
+  and a bad effect.
+- **Final round** (Jeopardy): every team bets points on one last question, which was not on the board. A team that is
+  behind can still bet as much as the best tile.
+
+**Student picker:** add a class under **Class lists**, choose it on the start screen, and press **Pick a student**.
+Nobody is picked twice before everybody had a turn. The names stay on your computer.
+
+Keys: a letter or number opens that tile, `Space` shows the answer, `C` correct, `X` wrong, `T` timer, `H` hint, `F2` pick a student,
 `Ctrl+Z` undo, `F11` full screen.
 
 ## For developers

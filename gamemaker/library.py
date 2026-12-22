@@ -6,6 +6,8 @@ A game is an ordinary folder:
         Questions/
             How do you go to school/     <- the question, shown exactly like this
                 by bus.png               <- picture or short video; its name is a possible answer
+            by bus.mp3               <- optional recording that goes with "by bus"
+            question.mp3             <- optional recording of the question
         Rewards/            Coin 3.png        (a number sets the points)
         Special Effects/    Steal 2.png       (a key word sets the effect)
         Bad Effects/        Bomb 3.png
@@ -35,6 +37,7 @@ from pathlib import Path
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".svg", ".tif", ".tiff"}
 VIDEO_EXTS = {".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".wmv", ".mpg", ".mpeg", ".ogv"}
+SOUND_EXTS = {".mp3", ".wav", ".ogg", ".m4a", ".aac", ".flac", ".opus", ".wma"}
 UNSUPPORTED_EXTS = {".heic", ".heif", ".avif", ".wmf", ".emf"}
 SETTINGS_FILE = "game.json"
 
@@ -106,6 +109,23 @@ def is_media(path: Path) -> bool:
     return is_image(path) or is_video(path)
 
 
+def is_sound(path: Path) -> bool:
+    return path.suffix.lower() in SOUND_EXTS and not path.name.startswith(".") and path.is_file()
+
+
+def sound_for(path: Path | None, name: str = "") -> Path | None:
+    """The recording with the same name as a picture, such as cat.mp3 for cat.png.
+
+    With a name, the recording with that name in the folder 'path'.
+    """
+    if path is None:
+        return None
+    folder, stem = (path, name) if name else (path.parent, path.stem)
+    if not folder.is_dir():
+        return None
+    return next((p for p in sorted(folder.iterdir()) if p.stem.casefold() == stem.casefold() and is_sound(p)), None)
+
+
 def list_media(folder: Path | None) -> list[Path]:
     """Pictures and videos, in the order a person expects (2 before 10)."""
     if not folder or not folder.is_dir():
@@ -147,6 +167,29 @@ def answer_text(stem: str, siblings: list[str] | None = None) -> str:
             text = numbered[1]
     text = re.sub(r"^\d+\s*[._)\-]\s*(?=\D)", "", text)  # "1. cat", "02 - cat"
     return " ".join(text.replace("_", " ").split())
+
+
+def hint_text(answer: str, step: int) -> str:
+    """The answer with only the first letters of each word: step 1 'a t _ _ _ _', step 2 'a t i _ _ _'.
+
+    The last letter of a word is never given away.  A word of one letter stays hidden, except 'a' and 'I'.
+    """
+    words = []
+    for word in answer.split():
+        letters = [i for i, c in enumerate(word) if c.isalnum()]
+        shown = set(letters[:min(step, len(letters) - 1)])
+        if word in ("a", "A", "I"):
+            shown = set(letters)
+        words.append("\u00a0".join(c if i in shown or not c.isalnum() else "_" for i, c in enumerate(word)))
+    return "   ".join(words)
+
+
+def fill_sentence(sentence: str, answer: str) -> str:
+    """'It is ___.' + 'a tiger' -> 'It is a tiger.'  Without an answer the gap stays open."""
+    gap = re.search(r"_{2,}", sentence)
+    if not gap:
+        return f"{sentence} {answer}".strip()
+    return sentence[:gap.start()] + (answer or "_____") + sentence[gap.end():]
 
 
 def icon_label(path: Path) -> str:
@@ -202,7 +245,14 @@ class Settings:
     timer: int = 10
     theme: str = "Sky"
     sound: bool = True
-    questions: dict = field(default_factory=dict)  # folder -> {"text": str, "use": bool}
+    icon_labels: bool = False      # write the letter on pictures that replace one, such as A.png
+    hints: bool = True             # the Hint button
+    sentences: bool = True         # sentence practice, where a question has a sentence
+    recordings: bool = True        # play recordings by themselves; the buttons are always there
+    mystery: bool = True           # three closed boxes after every correct answer
+    final_round: bool = True       # Jeopardy only
+    student_class: str = ""        # class list for the student picker, "" = no picker
+    questions: dict = field(default_factory=dict)  # folder -> {"text", "sentence", "use"}
     answers: dict = field(default_factory=dict)    # "folder/file" -> str
     effects: dict = field(default_factory=dict)    # "kind/file" -> {"action": str, "amount": int}
 
@@ -235,6 +285,7 @@ class Settings:
 class Picture:
     path: Path
     answer: str
+    sound: Path | None = None
     points: int = 0          # from the points folder it is in; 0 = not in one
 
 
@@ -244,6 +295,8 @@ class QuestionFolder:
     text: str
     use: bool
     pictures: list[Picture]
+    sentence: str = ""       # such as "It is ___."
+    sound: Path | None = None
 
 
 @dataclass
@@ -325,10 +378,13 @@ class GameFolder:
                 key=lambda item: (item[0], item[1].name))
             files = [(points, p) for points, f in folders for p in list_media(f)]
             stems = [p.stem for _, p in files]
-            pictures = [Picture(p, self.settings.answers.get(self.key(p), answer_text(p.stem, stems)), points)
+            pictures = [Picture(p, self.settings.answers.get(self.key(p), answer_text(p.stem, stems)),
+                                sound_for(p), points)
                         for points, p in files]
             out.append(QuestionFolder(d, text if isinstance(text, str) and text else d.name,
-                                      saved.get("use") is not False, pictures))
+                                      saved.get("use") is not False, pictures,
+                                      saved["sentence"] if isinstance(saved.get("sentence"), str) else "",
+                                      sound_for(d, "question")))
         return out
 
     def key(self, picture: Path) -> str:
@@ -417,6 +473,9 @@ class GameFolder:
         folder = free_path(self.ensure_folder(QUESTIONS), source.name)
         folder.mkdir(parents=True)
         self.add_media(folder, list_media(source))
+        recording = sound_for(source, "question")
+        if recording:
+            shutil.copy2(recording, folder / recording.name)
         for sub in source.iterdir():
             if sub.is_dir() and points_of(sub.name):
                 (folder / sub.name).mkdir()
@@ -435,6 +494,8 @@ class GameFolder:
         old_key = self.key(picture.path)
         new = free_path(target, picture.path.name)
         picture.path.rename(new)
+        if picture.sound:
+            picture.sound = picture.sound.rename(new.with_suffix(picture.sound.suffix))
         picture.path, picture.points = new, points
         if old_key in self.settings.answers:
             self.settings.answers[self.key(new)] = self.settings.answers.pop(old_key)
@@ -442,12 +503,33 @@ class GameFolder:
 
     @staticmethod
     def add_media(folder: Path, files) -> int:
-        count = 0
-        for f in map(Path, files):
+        """Copy pictures and videos together with their recordings.  Returns how many files were taken."""
+        files = [Path(f) for f in files]
+        count, copied = 0, set()
+        for f in files:
             if is_media(f):
-                shutil.copy2(f, free_path(folder, f.name))
+                target = free_path(folder, f.name)
+                shutil.copy2(f, target)
+                recording = sound_for(f)
+                if recording:
+                    shutil.copy2(recording, target.with_suffix(recording.suffix))
+                    copied.add(recording)
+                count += 1
+        for f in files:
+            if is_sound(f) and f not in copied:   # a recording for a picture that is here already
+                GameFolder.set_sound(folder, f.stem, f)
                 count += 1
         return count
+
+    @staticmethod
+    def set_sound(folder: Path, stem: str, source: Path) -> None:
+        """Use a sound file as the recording with this name, instead of an earlier one."""
+        old, target = sound_for(folder, stem), folder / (stem + source.suffix.lower())
+        if old and old.exists() and source.exists() and old.samefile(source):
+            return
+        shutil.copy2(source, target)
+        if old and old.exists() and not old.samefile(target):
+            old.unlink()
 
 
 def parse_effect(kind: str, path: Path) -> Effect:
@@ -481,11 +563,16 @@ class Library:
         data = data if isinstance(data, dict) else {}
         self.root = Path(data["root"]) if isinstance(data.get("root"), str) else Path(root)
         self.linked = [Path(p) for p in data.get("linked", []) if isinstance(p, str)]
+        lists = data.get("classes")
+        self.classes: dict[str, list[str]] = {
+            name: [s for s in students if isinstance(s, str)]
+            for name, students in (lists if isinstance(lists, dict) else {}).items() if isinstance(students, list)}
 
     def save(self) -> None:
         self.config_file.parent.mkdir(parents=True, exist_ok=True)
-        self.config_file.write_text(json.dumps({"root": str(self.root), "linked": [str(p) for p in self.linked]},
-                                               indent=2, ensure_ascii=False), encoding="utf-8")
+        self.config_file.write_text(json.dumps({"root": str(self.root), "linked": [str(p) for p in self.linked],
+                                                "classes": self.classes}, indent=2, ensure_ascii=False),
+                                    encoding="utf-8")
 
     def games(self) -> list[GameFolder]:
         inside = [p for p in self.root.iterdir() if p.is_dir() and not p.name.startswith(".")] \

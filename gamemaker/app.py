@@ -134,7 +134,7 @@ class MainWindow(QMainWindow):
 
     def play(self, game: GameFolder, back_to_editor: bool = False) -> None:
         was_full = self.isFullScreen()
-        screen = PlayScreen(GameFolder(game.path), self.sounds)
+        screen = PlayScreen(GameFolder(game.path), self.sounds, self.library)
 
         def leave():
             if self.isFullScreen() and not was_full:

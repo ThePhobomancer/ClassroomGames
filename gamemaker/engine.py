@@ -9,8 +9,9 @@ from __future__ import annotations
 import random
 import string
 from dataclasses import dataclass, replace
+from pathlib import Path
 
-from .library import JEOPARDY_POINTS, SPECIAL_ACTIONS, Effect, GameFolder, Picture
+from .library import JEOPARDY_POINTS, SPECIAL_ACTIONS, Effect, GameFolder, Picture, QuestionFolder
 
 MAX_LETTERS, MAX_NUMBERS = 26, 60
 AUTO_NUMBERS = 30
@@ -23,6 +24,8 @@ class Tile:
     question: str
     picture: Picture
     value: int = 0
+    sentence: str = ""
+    sound: Path | None = None    # recording of the question
     column: int = 0
     row: int = 0
     used: bool = False
@@ -86,26 +89,28 @@ class Game:
         self.tile: Tile | None = None
         self.again = False
         self._history: list[tuple] = []
+        self.boxes: list[Effect] = []       # behind the three mystery boxes
+        self._final_choices = [(q, pic) for q in folder.questions() if q.use for pic in q.pictures]
 
     # -- board
     def _deal(self, folder: GameFolder) -> list[Tile]:
         """Choose folders and pictures at random, so that every new game is different."""
-        groups = [(q.text, list(q.pictures)) for q in folder.questions() if q.use and q.pictures]
+        groups = [(q, list(q.pictures)) for q in folder.questions() if q.use and q.pictures]
         for _, pictures in groups:
             self.rng.shuffle(pictures)
         if self.jeopardy:
             if len(groups) > CATEGORIES:
                 groups = [groups[i] for i in sorted(self.rng.sample(range(len(groups)), CATEGORIES))]
-            self.categories = [text for text, _ in groups]
+            self.categories = [q.text for q, _ in groups]
             cells = [self._cells(pictures) for _, pictures in groups]
             rows = sorted({points for c in cells for points in c})
-            return [Tile(str(points), groups[c][0], cells[c][points], points, c, rows.index(points))
+            return [self._tile(str(points), groups[c][0], cells[c][points], points, c, rows.index(points))
                     for c in range(len(cells)) for points in sorted(cells[c])]
 
         # One picture from every folder, then a second one, and so on until the board is full.
         self.rng.shuffle(groups)
         longest = max((len(p) for _, p in groups), default=0)
-        cards = [(text, pics[i]) for i in range(longest) for text, pics in groups if i < len(pics)]
+        cards = [(q, pics[i]) for i in range(longest) for q, pics in groups if i < len(pics)]
         if not cards:
             return []
         letters = self.settings.board == "letters"
@@ -116,7 +121,11 @@ class Game:
         labels = list(string.ascii_uppercase[:count]) if letters else [str(i + 1) for i in range(count)]
         if self.settings.scramble:
             self.rng.shuffle(labels)
-        return [Tile(label, text, pic) for label, (text, pic) in zip(labels, cards)]
+        return [self._tile(label, q, pic) for label, (q, pic) in zip(labels, cards)]
+
+    @staticmethod
+    def _tile(label: str, question: QuestionFolder, picture: Picture, value=0, column=0, row=0) -> Tile:
+        return Tile(label, question.text, picture, value, question.sentence, question.sound, column, row)
 
     def _cells(self, pictures: list[Picture]) -> dict[int, Picture]:
         """points -> picture for one category.  Pictures are in random order already,
@@ -206,6 +215,27 @@ class Game:
         self.again = False
         self.answering = self.current
 
+    # -- final round
+    def final_question(self) -> Tile | None:
+        """A picture that was not on the board, with the highest points there are."""
+        used = {t.picture.path for t in self.tiles}
+        choices = [c for c in self._final_choices if c[1].path not in used] or self._final_choices
+        if not choices:
+            return None
+        top = max(pic.points for _, pic in choices)
+        question, picture = self.rng.choice([c for c in choices if c[1].points == top])
+        return self._tile("Final", question, picture)
+
+    def most_bet(self, team: int) -> int:
+        """A team can bet all its points.  A team that is behind can still bet the best tile."""
+        return max(self.teams[team].score, max((t.value for t in self.tiles), default=0))
+
+    def finish_final(self, bets: list[int], right: list[bool]) -> None:
+        self._remember()
+        for i, (bet, ok) in enumerate(zip(bets, right)):
+            bet = min(max(bet, 0), self.most_bet(i))
+            self.add(i, bet if ok else -bet)
+
     # -- rewards and effects
     def _draw(self, kind: str) -> Effect:
         """Pictures come up in random order without repeats until all were shown."""
@@ -221,17 +251,40 @@ class Game:
         """A correct answer.  In Jeopardy it always earns the points of the tile."""
         if self.jeopardy:
             self.add(self.answering, self.tile.value)
-        return self._outcome(mystery=True)
+        if self.settings.mystery:
+            return self.resolve(Effect("special", None, "", "mystery", None))
+        return self._outcome()
 
-    def open_mystery(self) -> Outcome:
-        return self._outcome(mystery=False)
+    def _fill_boxes(self) -> None:
+        """One reward, one special effect and one bad effect, in any order.
 
-    def _outcome(self, mystery: bool) -> Outcome:
+        A kind that is switched off or has no pictures is replaced by another one.
+        """
+        chances = {"reward": self.settings.chance_reward, "special": self.settings.chance_special,
+                   "bad": self.settings.chance_bad}
+        kinds = [k for k in chances if chances[k] > 0 and self.effects[k]] or ["reward"]
+        self.boxes = []
+        for kind in kinds + [self.rng.choice(kinds) for _ in range(3 - len(kinds))]:
+            effect = self._draw(kind)
+            if effect.action == "mystery" and any(e.action != "mystery" for e in self.effects[kind]):
+                effect = self._draw(kind)
+                while effect.action == "mystery":
+                    effect = self._draw(kind)
+            self.boxes.append(effect)
+        self.rng.shuffle(self.boxes)
+
+    def open_box(self, index: int) -> Outcome:
+        effect = self.boxes[index]
+        if effect.action == "mystery":       # no box inside a box
+            effect = replace(effect, action="auto")
+        return self.resolve(effect, mystery=False)
+
+    def _outcome(self) -> Outcome:
         s = self.settings
         weights = {"reward": s.chance_reward, "special": s.chance_special, "bad": s.chance_bad}
         kinds = [k for k in weights if weights[k] > 0 and self.effects[k]] or ["reward"]
         effect = self._draw(self.rng.choices(kinds, [weights[k] or 1 for k in kinds])[0])
-        return self.resolve(effect, mystery)
+        return self.resolve(effect)
 
     def resolve(self, effect: Effect, mystery: bool = True) -> Outcome:
         """Work out an effect.  In Jeopardy it changes the scores, unless a team must be chosen first."""
@@ -248,6 +301,8 @@ class Game:
             top = max(top, 1)
         number = effect.amount or (top if action == "battle" else self.rng.randint(min(1, top), top))
         effect = replace(effect, action=action)
+        if action == "mystery":
+            self._fill_boxes()
         if not self.jeopardy:
             return Outcome(effect, number, describe(action, number), [], done=action != "mystery")
 
@@ -321,3 +376,23 @@ class Game:
             self.add(target, outcome.amount)
             outcome.text = f"{them.name} wins the battle and gets {pts}!"
         outcome.done, outcome.choices = True, []
+
+
+class StudentPicker:
+    """Picks names at random.  Nobody is picked twice before everybody had a turn."""
+
+    def __init__(self, names: list[str], rng: random.Random | None = None):
+        self.names = list(dict.fromkeys(n.strip() for n in names if n.strip()))
+        self.rng = rng or random.Random()
+        self.waiting = list(self.names)
+
+    def wheel(self) -> list[str]:
+        """The names that can come up now."""
+        if not self.waiting:
+            self.waiting = list(self.names)
+        return list(self.waiting)
+
+    def pick(self) -> str:
+        name = self.rng.choice(self.wheel())
+        self.waiting.remove(name)
+        return name

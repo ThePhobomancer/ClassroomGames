@@ -40,7 +40,9 @@ BAD = {"Bomb 3": "bomb", "Ghost 2": "ghost", "Tornado - all teams 2": "tornado",
        "Sleepy sloth - skip a turn": "sloth"}
 
 GAMES = {
-    "Sample 1 - Letters": ({"board": "letters", "theme": "Sky"},
+    "Sample 1 - Letters": ({"board": "letters", "theme": "Sky",
+                            "questions": {"What animal is this": {"sentence": "It is ___."},
+                                          "What food is this": {"sentence": "It is ___."}}},
                            {"What animal is this": ANIMALS, "What food is this": FOOD,
                             "How is the weather": WEATHER}),
     "Sample 2 - Numbers": ({"board": "numbers", "theme": "Purple night"},

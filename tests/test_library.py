@@ -2,7 +2,8 @@ import json
 
 import pytest
 
-from gamemaker.library import GameFolder, Library, answer_text, parse_effect, safe_name
+from gamemaker.library import (GameFolder, Library, answer_text, fill_sentence, hint_text, parse_effect, safe_name,
+                               sound_for)
 from pathlib import Path
 
 
@@ -187,3 +188,56 @@ def test_choosing_another_default_icon(make_game):
 
 def test_new_games_have_a_questionicon_folder(tmp_path):
     assert (Library(tmp_path / "games", tmp_path / "c.json").create("X").path / "questionicon").is_dir()
+
+
+@pytest.mark.parametrize("answer, steps", [
+    ("a tiger", ["a   t _ _ _ _", "a   t i _ _ _", "a   t i g _ _", "a   t i g e _", "a   t i g e _"]),
+    ("猫", ["_"]), ("T-shirt", ["T - _ _ _ _ _"]), ("", [""]),
+])
+def test_hints(answer, steps):
+    assert [hint_text(answer, i + 1).replace("\u00a0", " ") for i in range(len(steps))] == steps
+
+
+@pytest.mark.parametrize("sentence, answer, text", [
+    ("It is ___.", "a tiger", "It is a tiger."), ("It is ___.", "", "It is _____."), ("I like", "tea", "I like tea"),
+    ("", "tea", "tea"),
+])
+def test_sentences(sentence, answer, text):
+    assert fill_sentence(sentence, answer) == text
+
+
+def test_recordings(make_game):
+    g = make_game({"Questions/Pets/200": ["cat.png"], "Questions/Pets": ["dog.png"], "Rewards": ["Star 2.png"]},
+                  board="jeopardy")
+    pets = g.path / "Questions/Pets"
+    for name in ("200/CAT.mp3", "question.wav"):
+        (pets / name).write_bytes(b"x")
+    (g.path / "Rewards/Star 2.ogg").write_bytes(b"x")
+    q, = g.questions()
+    assert q.sound.name == "question.wav" and [p.sound and p.sound.name for p in q.pictures] == [None, "CAT.mp3"]
+    assert sound_for(g.effects("reward")[0].path).name == "Star 2.ogg"
+    g.set_points(q, q.pictures[1], 400)       # the recording moves too
+    q, = g.questions()
+    assert q.pictures[1].sound.relative_to(pets).as_posix() == "400/cat.mp3"
+
+
+def test_copying_keeps_recordings_with_their_pictures(make_game):
+    source = make_game({"Pets": ["cat.png"]}, name="Source").path / "Pets"
+    (source / "cat.mp3").write_bytes(b"new")
+    (source / "question.mp3").write_bytes(b"q")
+    g = make_game({"Questions/Mine": ["cat.png"]})
+    mine = g.path / "Questions/Mine"
+    assert g.add_media(mine, [source / "cat.png", source / "cat.mp3"]) == 1
+    assert (mine / "cat (2).mp3").read_bytes() == b"new" and not (mine / "cat.mp3").exists()
+    g.set_sound(mine, "cat", source / "question.mp3")
+    assert (mine / "cat.mp3").read_bytes() == b"q"
+    assert sound_for(g.import_question_folder(source), "question")
+
+
+def test_class_lists_are_saved(tmp_path):
+    lib = Library(tmp_path / "games", tmp_path / "c.json")
+    lib.classes["3B"] = ["Amy", "李明"]
+    lib.save()
+    assert Library(tmp_path / "games", tmp_path / "c.json").classes == {"3B": ["Amy", "李明"]}
+    (tmp_path / "c.json").write_text('{"classes": {"x": 3, "y": [1, "Bo"]}}')
+    assert Library(tmp_path / "games", tmp_path / "c.json").classes == {"y": ["Bo"]}

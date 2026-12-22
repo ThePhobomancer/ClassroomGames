@@ -1,4 +1,12 @@
 {
   "board": "letters",
-  "theme": "Sky"
+  "theme": "Sky",
+  "questions": {
+    "What animal is this": {
+      "sentence": "It is ___."
+    },
+    "What food is this": {
+      "sentence": "It is ___."
+    }
+  }
 }
