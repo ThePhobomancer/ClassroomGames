@@ -460,6 +460,10 @@ KOREAN_TEXTS = {
     "Multiple choice": "객관식",
     "Multiple choice, where\nyou wrote choices": "보기를 적은 그림은\n객관식으로 묻기",
     "+ Choices": "+ 보기",
+    "Multiple choice, with the answers of the other pictures as choices": "객관식: 다른 그림의 답을 보기로 사용",
+    "A picture for which you wrote choices keeps its own.": "직접 보기를 적은 그림은 그 보기를 그대로 씁니다.",
+    "Choices from the other pictures need at least two different answers: {names}":
+        "다른 그림의 답을 보기로 쓰려면 서로 다른 답이 두 개 이상 있어야 합니다: {names}",
     "☰ {n} choices": "☰ 보기 {n}개",
     "Make this a multiple choice question": "객관식 문제로 만들기",
     "Write one choice in each box, and tick the right one. The game mixes them. "

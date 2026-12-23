@@ -17,7 +17,7 @@ class ChoiceDialog(QDialog):
 
     def __init__(self, picture: Picture, parent=None):
         super().__init__(parent)
-        self.choices = list(picture.choices)
+        self.choices = [] if picture.from_others else list(picture.choices)
         self.setWindowTitle(tr("Multiple choice"))
         self.resize(560, 480)
         layout = QVBoxLayout(self)

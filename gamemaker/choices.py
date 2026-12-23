@@ -21,6 +21,7 @@ from pathlib import Path
 
 CHOICE_EXT = ".txt"
 MAX_SHOWN = 6            # of more choices, every game shows some of the wrong ones
+MAX_OTHERS = 4           # of choices that come from the other pictures
 MAX_BYTES = 64 * 1024
 
 
@@ -95,10 +96,17 @@ def write_choices(file: Path, choices: list[Choice]) -> None:
     file.write_bytes(text.encode("utf-8-sig"))       # old versions of Notepad need the mark at the start
 
 
-def pick_choices(choices: list[Choice], rng: random.Random) -> list[Choice]:
+def choices_from(answers: list[str], answer: str) -> list[Choice]:
+    """The answer of a picture with those of the other pictures, or an empty list when there is no other answer."""
+    different = {_same(a): a for a in reversed(answers) if _same(a)}
+    out = [Choice(a, key == _same(answer)) for key, a in different.items()]
+    return out if len(out) > 1 and _same(answer) else []
+
+
+def pick_choices(choices: list[Choice], rng: random.Random, most: int = MAX_SHOWN) -> list[Choice]:
     """In random order, and not more than fit on the screen.  A right one is always there."""
     right, wrong = [c for c in choices if c.right], [c for c in choices if not c.right]
-    right = rng.sample(right, min(len(right), MAX_SHOWN - bool(wrong)))
-    out = right + rng.sample(wrong, min(len(wrong), MAX_SHOWN - len(right)))
+    right = rng.sample(right, min(len(right), most - bool(wrong)))
+    out = right + rng.sample(wrong, min(len(wrong), most - len(right)))
     rng.shuffle(out)
     return out

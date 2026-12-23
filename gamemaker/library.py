@@ -41,7 +41,7 @@ import unicodedata
 from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
-from .choices import CHOICE_EXT, Choice, read_choices, write_choices
+from .choices import CHOICE_EXT, Choice, choices_from, read_choices, write_choices
 from .i18n import tr
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".svg", ".tif", ".tiff"}
@@ -173,8 +173,12 @@ def is_choice_file(path: Path) -> bool:
 
 
 def choices_for(picture: Path) -> Path | None:
-    """The text file with the same name as a picture, such as cat.txt for cat.png."""
-    return _companion(picture.parent, picture.stem, is_choice_file)
+    """The text file with the same name as a picture, such as cat.txt for cat.png.
+
+    Also cat.png.txt, which is what Notepad makes when Windows hides the ends of file names.
+    """
+    return _companion(picture.parent, picture.stem, is_choice_file) \
+        or _companion(picture.parent, picture.name, is_choice_file)
 
 
 def _companion(folder: Path, stem: str, fits) -> Path | None:
@@ -258,6 +262,10 @@ def hint_text(answer: str, step: int) -> str:
 def fill_sentence(sentence: str, answer: str) -> str:
     """'It is ___.' + 'a tiger' -> 'It is a tiger.'  Without an answer the gap stays open."""
     gap = re.search(r"_{2,}", sentence)
+    if gap and len(answer.split()) > 1:
+        start, end = sentence[:gap.start()].strip(), sentence[gap.end():].strip(" .!?")
+        if (start or end) and re.fullmatch(rf"{re.escape(start)}\b.*{re.escape(end)}[ .!?]*", answer, re.IGNORECASE):
+            return answer       # it is the whole sentence already
     if not gap:
         return f"{sentence} {answer}".strip()
     return sentence[:gap.start()] + (answer or "_____") + sentence[gap.end():]
@@ -330,7 +338,7 @@ class Settings:
     final_round: bool = True       # Jeopardy only
     winner_screen: bool = True     # Jeopardy only: podium and confetti
     student_class: str = ""        # class list for the student picker, "" = no picker
-    questions: dict = field(default_factory=dict)  # folder -> {"text", "sentence", "use"}
+    questions: dict = field(default_factory=dict)  # folder -> {"text", "sentence", "use", "choices"}
     answers: dict = field(default_factory=dict)    # "folder/file" -> str
     effects: dict = field(default_factory=dict)    # "kind/file" -> {"action": str, "amount": int}
 
@@ -379,6 +387,7 @@ class Picture:
     sound: Path | None = None
     points: int = 0          # from the points folder it is in; 0 = not in one
     choices: list[Choice] = field(default_factory=list)
+    from_others: bool = False    # the choices are the answers of the other pictures
 
     @property
     def solution(self) -> str:
@@ -394,6 +403,7 @@ class QuestionFolder:
     pictures: list[Picture]
     sentence: str = ""       # such as "It is ___."
     sound: Path | None = None
+    make_choices: bool = False   # from the answers of the other pictures
 
 
 @dataclass
@@ -499,10 +509,15 @@ class GameFolder:
             answers = [self.settings.answers.get(self.key(p), answer_text(p.stem, stems)) for _, p in files]
             pictures = [Picture(p, answer, sound_for(p), points, read_choices(choices_for(p), answer))
                         for (points, p), answer in zip(files, answers)]
+            make_choices = saved.get("choices") is True
+            for pic in pictures if make_choices else []:
+                if not choices_for(pic.path):
+                    pic.choices = choices_from(answers, pic.answer)
+                    pic.from_others = bool(pic.choices)
             out.append(QuestionFolder(d, text if isinstance(text, str) and text else unicodedata.normalize("NFC", d.name),
                                       saved.get("use") is not False, pictures,
                                       saved["sentence"] if isinstance(saved.get("sentence"), str) else "",
-                                      sound_for(d, "question")))
+                                      sound_for(d, "question"), make_choices))
         return out
 
     def key(self, picture: Path) -> str:
@@ -565,6 +580,11 @@ class GameFolder:
         if unclear:
             out.append(tr("Multiple choice needs two lines or more, with a * in front of the right one: {names}",
                           names=", ".join(unclear[:5]) + (" ..." if len(unclear) > 5 else "")))
+        alone = [q.text for q in questions if q.use and q.make_choices and self.settings.choices and q.pictures
+                 and not any(p.choices for p in q.pictures)]
+        if alone:
+            out.append(tr("Choices from the other pictures need at least two different answers: {names}",
+                          names=", ".join(alone)))
         if self.settings.board == "jeopardy":
             loose = [q.text for q in questions if q.use and any(p.points for p in q.pictures)
                      and any(not p.points for p in q.pictures)]

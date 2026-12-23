@@ -9,7 +9,7 @@ from PySide6.QtGui import QColor, QKeySequence, QLinearGradient, QPainter, QPixm
 from PySide6.QtWidgets import (QComboBox, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
                                QSizePolicy, QSpinBox, QStackedWidget, QVBoxLayout, QWidget)
 
-from .choices import pick_choices
+from .choices import MAX_OTHERS, MAX_SHOWN, pick_choices
 from .editor import ClassListDialog
 from .engine import Game, Outcome, StudentPicker, Tile
 from .i18n import team_name, tr
@@ -434,7 +434,8 @@ class PlayScreen(QWidget):
         self.question_label.setText(tile.question)
         self.picture.show_picture(tile.picture.path)
         answer = tile.picture.solution
-        self._set_choices(pick_choices(tile.picture.choices, self.game.rng) if s.choices else [])
+        most = MAX_OTHERS if tile.picture.from_others else MAX_SHOWN
+        self._set_choices(pick_choices(tile.picture.choices, self.game.rng, most) if s.choices else [])
         marked = any(c.right for c in self.choices)        # the answer is one of the choices
         self._set_answer("")
         self.answer_label.setVisible(bool(self.answer_label.text() or (answer and not marked)))

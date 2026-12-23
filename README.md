@@ -71,6 +71,10 @@ The game mixes the choices, and shows up to six of them. Click a choice to see i
 line that is the same as the file name of the picture is right. You can also click **+ Choices** under a picture in the
 editor and type them there.
 
+For a whole question at once, tick **Multiple choice, with the answers of the other pictures as choices** in the
+editor. Each picture then gets its own answer and up to three answers of other pictures, without any text files. This
+goes well with a practice sentence: the choices are above it, and the right one goes into the gap.
+
 ![A tiger with four choices below it](docs/images/multiple-choice.png)
 
 In `questionicon`, the picture named `default` is the normal look of every tile, with the letter or number written

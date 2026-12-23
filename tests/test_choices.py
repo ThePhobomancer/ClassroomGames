@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QMessageBox
 
 from gamemaker.choice_dialog import ChoiceDialog
 from gamemaker.choices import Choice, parse_choices, pick_choices, read_choices, write_choices
-from gamemaker.library import GameFolder, Library
+from gamemaker.library import GameFolder, Library, fill_sentence
 from gamemaker.sharing import open_shared, save_game
 from tests.test_screens import play, window  # noqa: F401  (window is a fixture)
 
@@ -186,3 +186,54 @@ def test_final_round_and_review(window, make_game):    # noqa: F811
     s._show_review(0)
     s._reveal_review()
     assert s.review_answer.text() == "yes"
+
+
+def test_choices_from_the_other_pictures(window, make_game):    # noqa: F811
+    g = make_game({Q: [f"{a}.png" for a in ("cat", "dog1", "dog2", "cow", "pig", "hen", "IMG_1234")]},
+                  questions={"What is it": {"sentence": "It is a ___.", "choices": True}})
+    (g.path / Q / "hen.txt").write_text("*hen\nduck")
+    pictures = {p.path.stem: p for p in g.questions()[0].pictures}
+    assert sorted(simple(pictures["dog1"].choices)) == ["*dog", "cat", "cow", "hen", "pig"]
+    assert simple(pictures["hen"].choices) == ["*hen", "duck"] and not pictures["IMG_1234"].choices
+    s = play(window, g)
+    s._open(next(t for t in s.game.tiles if t.picture.path.stem == "cat"))
+    assert len(s.choices) == 4 and s.answer_label.text() == "It is a _____."
+    s._reveal()
+    assert s.answer_label.text() == "It is a cat." and [b.text() for b in s.choices if b.state] == ["cat"]
+
+
+def test_choices_from_the_other_pictures_in_the_editor(app, make_game):
+    from gamemaker.editor import EditorScreen
+    g = make_game({Q: ["cat.png", "dog.png"], "Questions/Alone": ["x.png"]})
+    editor = EditorScreen(g)
+    assert editor._current().text == "Alone"
+    editor.choices_box.setChecked(True)
+    assert "Alone" in g.problems()[0]
+    editor.choices_box.setChecked(False)
+    editor.list.setCurrentRow(1)
+    editor.choices_box.setChecked(True)
+    assert not g.problems() and GameFolder(g.path).questions()[1].make_choices
+    picture = editor._current().pictures[0]
+    assert picture.from_others and ChoiceDialog(picture).choices == []
+    editor.list.setCurrentRow(0)
+    assert not editor.choices_box.isChecked()
+
+
+def test_text_file_with_the_whole_name(game, tmp_path):
+    (game.path / Q / "a cat.png.txt").write_text("*a cat\na cow")
+    question = game.questions()[0]
+    cat = next(p for p in question.pictures if p.answer == "a cat")
+    assert simple(cat.choices) == ["*a cat", "a cow"]
+    save_game(game, tmp_path / "x.zip")
+    assert any(n.endswith("a cat.png.txt") for n in zipfile.ZipFile(tmp_path / "x.zip").namelist())
+    game.set_points(question, cat, 400)
+    assert (game.path / Q / "400/a cat.txt").exists()
+
+
+@pytest.mark.parametrize("sentence, answer, expected", [
+    ("It is a ___.", "It is a tiger.", "It is a tiger."), ("It is a ___.", "it is a tiger", "it is a tiger"),
+    ("It is a ___.", "tiger", "It is a tiger."), ("I go by ___ every day.", "I go by bus every day.", "I go by bus every day."),
+    ("___ is red.", "It is red", "It is red"), ("I ___.", "Ice cream", "I Ice cream."),
+])
+def test_a_choice_that_is_the_whole_sentence(sentence, answer, expected):
+    assert fill_sentence(sentence, answer) == expected
