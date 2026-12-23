@@ -58,9 +58,9 @@ class Sounds:
             (p for p in ("pw-play", "paplay", "aplay", "afplay") if shutil.which(p)), None)
         self._running: subprocess.Popen | None = None
 
-    def play(self, name: str) -> None:
+    def play(self, name: str, always: bool = False) -> None:
         """A game must never stop because of a sound, so failures are silent."""
-        if not self.enabled:
+        if not (self.enabled or always):
             return
         try:
             file = self._dir / f"{name}.wav"

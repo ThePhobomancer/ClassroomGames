@@ -152,7 +152,7 @@ class MainWindow(QMainWindow):
         self._swap(self.home)
 
     def edit(self, game: GameFolder) -> None:
-        screen = EditorScreen(GameFolder(game.path))
+        screen = EditorScreen(GameFolder(game.path), self.sounds)
         screen.closed.connect(self.go_home)
         screen.play.connect(lambda g: self.play(g, back_to_editor=True))
         self._swap(screen)

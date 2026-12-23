@@ -13,12 +13,13 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 
 from .choice_dialog import ChoiceDialog
 from .i18n import LANGUAGES, language, pictures, tr
-from .library import (AFTER_CORRECT, BAD, BAD_ACTIONS, BOARDS, BOXES, DEFAULT_ICON, ICONS, IMAGE_EXTS, JEOPARDY_POINTS, KIND_FOLDER, QUESTIONS, REWARDS, SOUND_EXTS, SPECIAL, SPECIAL_ACTIONS, STYLES, VIDEO_EXTS,
+from .library import (AFTER_CORRECT, BAD, BAD_ACTIONS, BOARDS, BOXES, DEFAULT_ICON, EFFECT_SOUNDS, ICONS, IMAGE_EXTS, JEOPARDY_POINTS, KIND_FOLDER, QUESTIONS, REWARDS, SOUND_EVENTS, SOUND_EXTS, SPECIAL, SPECIAL_ACTIONS, STYLES, VIDEO_EXTS,
                       GameFolder, Library, choices_for, fold, icon_label, is_choice_file, is_image, is_media,
-                      is_sound, question_folders_in, sound_for, style_of, use_style)
+                      is_sound, question_folders_in, sound_event, sound_for, style_of, use_style)
 from .flashcards import CARD_STYLES, GRIDS, PAPERS, make_pdf, printable
 from .recorder import RecordDialog
 from .sharing import ShareError, open_shared, save_game
+from .sound import Sounds
 from .guide import NewGameGuide, StyleChoice
 from .widgets import THEMES, Recording, button, file_filter, thumbnail
 
@@ -28,7 +29,8 @@ def picture_filter() -> str:
     return file_filter(tr("Pictures"), IMAGE_EXTS)
 
 
-ICONS_TAB, BOXES_TAB, OPTIONS_TAB = "Question Icons", "Mystery Boxes", "Options"
+ICONS_TAB, BOXES_TAB, SOUNDS_TAB, OPTIONS_TAB = "Question Icons", "Mystery Boxes", "Sounds", "Options"
+BUILT_IN = {"correct": "special", "wrong": "bad", "student": "reward"}      # the others have their own
 NO_AMOUNT = {"swap", "double", "mystery", "half", "zero", "skip"}
 
 
@@ -496,9 +498,9 @@ class EditorScreen(QWidget):
     closed = Signal()
     play = Signal(object)
 
-    def __init__(self, game: GameFolder):
+    def __init__(self, game: GameFolder, sounds: Sounds | None = None):
         super().__init__()
-        self.game = game
+        self.game, self.sounds = game, sounds
         self.recording = Recording(self)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 18, 24, 18)
@@ -540,6 +542,7 @@ class EditorScreen(QWidget):
             BOXES, tr("Your own pictures for the three closed mystery boxes. The picture named “default” is used for all "
             "of them. Pictures named “1”, “2” and “3” give each box its own look."),
             "box_labels", tr("Write a question mark on the pictures")), BOXES_TAB)
+        self._add_tab(self._sounds_tab(), SOUNDS_TAB)
         self._add_tab(self._options_tab(), OPTIONS_TAB)
         layout.addWidget(self.tabs, 1)
         self.setFocusPolicy(Qt.StrongFocus)
@@ -572,6 +575,8 @@ class EditorScreen(QWidget):
                 self._add_effects(kind, files)
             elif icons:
                 self._add_icons(icons, files)
+            elif page == SOUNDS_TAB:
+                self._add_sounds(files)
             elif page == QUESTIONS:
                 self.drop_on_questions(files)
             return
@@ -581,7 +586,7 @@ class EditorScreen(QWidget):
                                                               "picture and choose “Copy image”."))
             return
         q = self._current()
-        if page == OPTIONS_TAB or (page == QUESTIONS and not q):
+        if page in (SOUNDS_TAB, OPTIONS_TAB) or (page == QUESTIONS and not q):
             QMessageBox.information(self, tr("Choose where it goes"), tr("Open a question, or one of the pages with "
                                                                   "pictures, and paste again."))
             return
@@ -629,6 +634,7 @@ class EditorScreen(QWidget):
             self._show_effects(kind)
         for which in self.icon_grids:
             self._show_icons(which)
+        self._show_sounds()
         self._check()
 
     def _check(self):
@@ -1109,6 +1115,76 @@ class EditorScreen(QWidget):
             cards, tr("Drag pictures here, or click “Add pictures”. Without pictures, the board shows normal letters and numbers.")
             if which == ICONS else
             tr("Drag pictures here, or click “Add pictures”. Without pictures, the boxes show a question mark."))
+
+    # -- sound effects
+    def _sounds_tab(self) -> QWidget:
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        hint = QLabel(tr("Your own sounds instead of the built-in ones. In the folder “soundeffect”, the file name says "
+                      "when a sound plays, such as “correct.mp3”. Of “correct 1.mp3” and “correct 2.mp3”, the game picks "
+                      "one at random. A recording beside a reward or effect picture goes before these sounds."))
+        hint.setObjectName("hint")
+        hint.setWordWrap(True)
+        layout.addWidget(hint)
+        self.sound_grid = PictureGrid()
+        self.sound_grid.grid.setRowStretch(99, 1)          # keeps the cards low
+        self.sound_grid.dropped.connect(lambda paths: self._add_sounds(
+            [f for p in paths for f in (sorted(p.iterdir()) if p.is_dir() else [p])]))
+        layout.addWidget(self.sound_grid, 1)
+        return page
+
+    def _sound_card(self, title: str, text: str) -> tuple[QFrame, QVBoxLayout]:
+        card = QFrame()
+        card.setObjectName("card")
+        card.setFixedWidth(196)
+        layout = QVBoxLayout(card)
+        name = QLabel(title)
+        name.setStyleSheet("font-weight:bold")
+        files = QLabel(text)
+        files.setObjectName("hint")
+        for label in (name, files):
+            label.setTextFormat(Qt.PlainText)
+            label.setWordWrap(True)
+            layout.addWidget(label)
+        layout.addStretch()
+        return card, layout
+
+    def _show_sounds(self):
+        named, unused = self.game.effect_sounds()
+        folder = self.game.folder(EFFECT_SOUNDS) or self.game.path / EFFECT_SOUNDS
+        cards = []
+        for event, title in SOUND_EVENTS.items():
+            own = named.get(event, [])
+            card, layout = self._sound_card(tr(title), tr("File name: {name}", name=event))
+            if not own and self.sounds:
+                layout.addWidget(button(tr("Listen"), lambda e=event: self.sounds.play(BUILT_IN.get(e, e), always=True)))
+            for path in own or [folder / event]:
+                b = self._sound_button(folder, path.stem if own else event, tr("+ Your own sound"))
+                if own:
+                    b.setText(path.name)
+                layout.addWidget(b)
+            cards.append(card)
+        for path in unused:
+            card, layout = self._sound_card(tr("“{name}” is not used", name=path.name),
+                                            tr("Use one of these names: {names}", names=", ".join(SOUND_EVENTS)))
+            layout.addWidget(button(tr("Remove…"), lambda p=path: self._remove_sound(p)))
+            cards.append(card)
+        self.sound_grid.set_cards(cards, "")
+
+    def _add_sounds(self, files):
+        files = [f for f in map(Path, files) if is_sound(f)]
+        good = [f for f in files if sound_event(f)]
+        self.recording.stop()
+        try:
+            for f in good:
+                self.game.set_sound(self.game.ensure_folder(EFFECT_SOUNDS), f.stem, f)
+        except OSError as err:
+            show_error(self, err)
+        self.refresh()
+        if len(good) < max(len(files), 1):
+            QMessageBox.information(self, tr("Sounds"), tr(
+                "The name of a sound file says when it plays. Use one of these names: {names}",
+                names=", ".join(SOUND_EVENTS)))
 
     # -- options
     def _options_tab(self) -> QWidget:

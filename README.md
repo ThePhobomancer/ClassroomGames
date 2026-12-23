@@ -51,6 +51,7 @@ Unit 4 Transport/
     Bad Effects/        Bomb 3.png
     questionicon/       default.png  A.png   optional pictures for the letters and numbers
     mysterybox/         default.png  1.png   optional pictures for the three mystery boxes
+    soundeffect/        correct.mp3  wrong.mp3   optional sounds instead of the built-in ones
 ```
 
 Recordings are optional sound files (MP3, WAV, M4A, OGG) beside the pictures: `by bus.mp3` goes with `by bus.png`,
@@ -88,6 +89,23 @@ own pictures `ㄱ.png` or `가.png`. The keys of a Korean keyboard open the tile
 
 In `mysterybox`, the picture named `default` is used for all three closed boxes. `1.png`, `2.png` and `3.png` give
 each box its own picture.
+
+**Your own sound effects:** put sound files (MP3, WAV, M4A, OGG) in `soundeffect`, or add them on the **Sounds** page of
+the editor. The file name says when the sound plays:
+
+| File name | When it plays |
+| --- | --- |
+| `open` | a tile opens |
+| `correct`, `wrong` | a correct or a wrong answer |
+| `reward`, `special`, `bad` | a reward, a special effect or a bad effect appears |
+| `tick`, `time` | every second of the timer, and when the time is up |
+| `student` | the student picker stops at a name |
+| `win` | the winner screen at the end |
+
+A sound without a file stays the built-in one. With several files, such as `correct 1.mp3` and `correct 2.mp3`, the game
+picks one at random. A recording beside a reward or effect picture still goes before these sounds.
+
+![The Sounds page of the editor](docs/images/sounds.png)
 
 For **Jeopardy**, each folder is a category, with a folder for each number of points:
 

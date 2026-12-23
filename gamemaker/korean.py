@@ -480,4 +480,28 @@ KOREAN_TEXTS = {
     "“{name}” and the files that belong to it": "“{name}” 및 함께 쓰는 파일",
     "Multiple choice needs two lines or more, with a * in front of the right one: {names}":
         "객관식에는 두 줄 이상이 필요하며, 정답 앞에 *를 붙여야 합니다: {names}",
+
+    # -- sound effects
+    "Sounds": "효과음",
+    "Your own sounds instead of the built-in ones. In the folder “soundeffect”, the file name says "
+    "when a sound plays, such as “correct.mp3”. Of “correct 1.mp3” and “correct 2.mp3”, the game picks "
+    "one at random. A recording beside a reward or effect picture goes before these sounds.":
+        "기본 효과음 대신 쓸 소리입니다. “soundeffect” 폴더에 있는 파일의 이름이 소리가 나는 때를 정합니다. "
+        "예: “correct.mp3”. “correct 1.mp3”와 “correct 2.mp3”가 있으면 게임이 하나를 무작위로 고릅니다. "
+        "보상이나 효과 그림에 녹음이 있으면 그 녹음이 먼저입니다.",
+    "File name: {name}": "파일 이름: {name}",
+    "+ Your own sound": "+ 내 소리",
+    "Use one of these names: {names}": "다음 이름 중 하나를 쓰세요: {names}",
+    "The name of a sound file says when it plays. Use one of these names: {names}":
+        "소리 파일의 이름이 소리가 나는 때를 정합니다. 다음 이름 중 하나를 쓰세요: {names}",
+    "A tile opens": "칸을 열 때",
+    "Correct answer": "정답",
+    "Wrong answer": "오답",
+    "Reward": "보상",
+    "Special effect": "특수 효과",
+    "Bad effect": "나쁜 효과",
+    "Timer, every second": "타이머, 1초마다",
+    "Time is up": "시간 종료",
+    "A student is picked": "학생을 뽑았을 때",
+    "End of the game": "게임이 끝날 때",
 }

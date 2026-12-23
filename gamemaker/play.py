@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+import random
+from pathlib import Path
 
 from PySide6.QtCore import QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QKeySequence, QLinearGradient, QPainter, QPixmap, QShortcut
@@ -91,6 +93,9 @@ class PlayScreen(QWidget):
         self.final_done = False
         self.bets: list[int] = []
         self.sounds.enabled = folder.settings.sound
+        self.own_sounds = folder.effect_sounds()[0]
+        self.own_sound = Recording(self)       # plays them, beside the recording of a question
+        self.tick_sound = Recording(self)
         self.game: Game | None = None
         self.outcome: Outcome | None = None
         self.theme = Theme(folder.settings.theme)
@@ -200,6 +205,20 @@ class PlayScreen(QWidget):
             elif item.layout():
                 self._clear(item.layout())
 
+    def _sound(self, event: str, built_in: str = "") -> None:
+        """The teacher's own sound for this moment, or the built-in one."""
+        player = self.tick_sound if event == "tick" else self.own_sound   # a tick must not cut off the rest
+        player.stop()
+        own = self.own_sounds.get(event)
+        if own:
+            player.play(random.choice(own))
+        else:
+            self.sounds.play(built_in or event)
+
+    def _play_recording(self, path: Path) -> None:
+        self.own_sound.stop()
+        self.recording.play(path)
+
     def _toggle_sound(self):
         self.sounds.enabled = not self.sounds.enabled
         self._refresh_sound()
@@ -207,7 +226,8 @@ class PlayScreen(QWidget):
     def _refresh_sound(self):
         for view in (self.picture, self.effect_picture):
             view.set_muted(not self.sounds.enabled)
-        self.recording.set_muted(not self.sounds.enabled)
+        for player in (self.recording, self.own_sound, self.tick_sound):
+            player.set_muted(not self.sounds.enabled)
         self.sound_button.setText(tr("Sound: on") if self.sounds.enabled else tr("Sound: off"))
 
     def toggle_fullscreen(self):
@@ -221,6 +241,7 @@ class PlayScreen(QWidget):
     def close_game(self):
         self.timer.stop()
         self._stop_media()
+        self.own_sound.stop()
         self.closed.emit()
 
     # --------------------------------------------------------- start page
@@ -322,7 +343,7 @@ class PlayScreen(QWidget):
             self.wheel.deleteLater()
         self.wheel = Wheel(StudentPicker(names), self) if names else None
         if self.wheel:
-            self.wheel.stopped.connect(lambda: self.sounds.play("reward"))
+            self.wheel.stopped.connect(lambda: self._sound("student", "reward"))
 
     def _unfinished(self) -> Game | None:
         saved = self.folder.load_progress()
@@ -447,9 +468,9 @@ class PlayScreen(QWidget):
         self.answer_sound.setVisible(tile.picture.sound is not None)
         self.answer_row.setVisible(not self.answer_label.isHidden() or not self.answer_sound.isHidden())
         if s.recordings and tile.sound and not is_video(tile.picture.path):
-            self.recording.play(tile.sound)
+            self._play_recording(tile.sound)
         else:
-            self.sounds.play("open")
+            self._sound("open")
         for b in (self.correct_button, self.wrong_button):
             b.setVisible(not final)
         self.judge_button.setVisible(final)
@@ -471,7 +492,7 @@ class PlayScreen(QWidget):
         self.question_label = FitLabel("", self.theme.panel_text, self.theme.panel, biggest=80)
         head.addWidget(self.value_label, 1)
         head.addWidget(self.question_label, 9)
-        self.question_sound = big_button(tr("♪ Listen"), "#0a9396", lambda: self.recording.play(self.tile.sound), 16)
+        self.question_sound = big_button(tr("♪ Listen"), "#0a9396", lambda: self._play_recording(self.tile.sound), 16)
         head.addWidget(self.question_sound)
         layout.addLayout(head, 2)
         self.picture = PictureView("#ffffff")
@@ -482,7 +503,7 @@ class PlayScreen(QWidget):
         self.choice_grid.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(self.choice_panel, 4)
         self.answer_label = FitLabel("", self.theme.panel_text, self.theme.panel, biggest=80)
-        self.answer_sound = big_button(tr("♪ Listen"), "#0a9396", lambda: self.recording.play(self.tile.picture.sound), 16)
+        self.answer_sound = big_button(tr("♪ Listen"), "#0a9396", lambda: self._play_recording(self.tile.picture.sound), 16)
         for b in (self.question_sound, self.answer_sound):     # as high as the text beside it
             b.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Ignored)
         self.answer_row = QWidget()
@@ -539,7 +560,7 @@ class PlayScreen(QWidget):
         elif any(b.right for b in self.choices):
             choice.mark("wrong")
             self.hint_button.setEnabled(len(self._wrong_choices()) > 1)
-            self.sounds.play("bad")
+            self._sound("wrong", "bad")
 
     def _reveal(self):
         if self._on(self.question_page) and self.tile and self.tile.picture.solution:
@@ -550,7 +571,7 @@ class PlayScreen(QWidget):
                     b.mark("right")
             self.hint_button.setEnabled(False)
             if self.folder.settings.recordings:
-                self.recording.play(self.tile.picture.sound)
+                self._play_recording(self.tile.picture.sound)
 
     def _in_sentence(self, text: str) -> str:
         """The answer, or a hint, inside the practice sentence if there is one."""
@@ -585,10 +606,10 @@ class PlayScreen(QWidget):
         if self.seconds <= 0:
             self.timer.stop()
             self.timer_button.setText(tr("Time's up!"))
-            self.sounds.play("time")
+            self._sound("time")
         else:
             self.timer_button.setText(f"⏱ {self.seconds}")
-            self.sounds.play("tick")
+            self._sound("tick")
 
     def _correct(self):
         if not self._on(self.question_page) or self.final_tile or not self.correct_button.isEnabled():
@@ -599,7 +620,7 @@ class PlayScreen(QWidget):
         if outcome:
             self._show_effect(outcome)
         else:
-            self.sounds.play("reward")
+            self._sound("correct", "reward")
             self._refresh_teams()
             self._next_turn()
 
@@ -607,7 +628,7 @@ class PlayScreen(QWidget):
         if not self._on(self.question_page) or self.final_tile or not self.wrong_button.isEnabled():
             return
         self.timer.stop()
-        self.sounds.play("bad")
+        self._sound("wrong", "bad")
         if self.game.wrong():          # Jeopardy: the next team may try
             self.timer_button.setText(tr("Timer"))
             self._mark_attempted(tr("Nobody knows"), tr("Back to the board. The tile is used up."))
@@ -638,6 +659,7 @@ class PlayScreen(QWidget):
             self._show_board()
 
     def _stop_media(self):
+        self.tick_sound.stop()
         self.picture.show_picture(None)
         self.effect_picture.show_picture(None)
         self.review_picture.show_picture(None)
@@ -673,11 +695,15 @@ class PlayScreen(QWidget):
         self.outcome = outcome
         effect = outcome.effect
         recording = sound_for(effect.path)
-        if recording:
-            self.recording.play(recording)
-        elif not (effect.path and is_video(effect.path)):   # a video brings its own sound
-            self.sounds.play(effect.kind)
         mystery = effect.action == "mystery"
+        if recording:
+            self._play_recording(recording)
+        elif effect.path and is_video(effect.path):   # a video brings its own sound
+            self.own_sound.stop()
+        elif mystery and effect.path is None:         # the boxes that come after every correct answer
+            self._sound("correct", "special")
+        else:
+            self._sound(effect.kind)
         self.effect_title.setText(effect.title)
         self.effect_title.setVisible(bool(effect.title))
         self.effect_text.setText(outcome.text)
@@ -710,7 +736,7 @@ class PlayScreen(QWidget):
 
     def _choose(self, team: int):
         self.game.choose(self.outcome, team)
-        self.sounds.play("special")
+        self._sound("special")
         self.effect_text.setText(self.outcome.text)
         self._effect_buttons()
         self._refresh_teams()
@@ -849,7 +875,7 @@ class PlayScreen(QWidget):
         row.addWidget(big_button(tr("Close"), "#666666", self.close_game))
         row.addStretch()
         layout.addLayout(row)
-        self.sounds.play("win")
+        self._sound("win")
         self._show(self.final_page)
 
     # -------------------------------------------------------------- review
@@ -898,7 +924,7 @@ class PlayScreen(QWidget):
         self.review_answer.setText(self._in_sentence(self.tile.picture.solution))
         self.review_show.setEnabled(False)
         if self.folder.settings.recordings:
-            self.recording.play(self.tile.picture.sound)
+            self._play_recording(self.tile.picture.sound)
 
     def _leave_review(self):
         self._stop_media()

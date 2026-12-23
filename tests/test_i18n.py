@@ -40,7 +40,7 @@ def test_every_text_has_a_translation():
                             assert fields(part.value) == given or not given, part.value
                         else:
                             assert not re.search("[A-Za-z]{2}", part.value) or part.value == "default", part.value
-    labels = {*library.BOARDS.values(), *library.SPECIAL_ACTIONS.values(), *library.BAD_ACTIONS.values(),
+    labels = {*library.BOARDS.values(), *library.SPECIAL_ACTIONS.values(), *library.BAD_ACTIONS.values(), *library.SOUND_EVENTS.values(),
               *THEMES, *CARD_STYLES.values(), *PAPERS, *library.KIND_FOLDER.values()} - {"A4"}
     assert labels <= set(KOREAN_TEXTS)
 

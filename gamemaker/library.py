@@ -20,6 +20,10 @@ A game is an ordinary folder:
     mysterybox/         <- optional pictures for the closed mystery boxes
         default.png         all three boxes
         1.png               only the first box
+    soundeffect/        <- optional sounds instead of the built-in ones
+        correct.mp3         see SOUND_EVENTS for the names
+        wrong 1.mp3         of several with a number, one is picked at random
+        wrong 2.mp3
 
 In a Jeopardy game each question folder is a category, and the pictures are in
 folders named after their points:
@@ -54,6 +58,7 @@ PROGRESS_FILE = ".unfinished-game.json"
 QUESTIONS, REWARDS, SPECIAL, BAD = "Questions", "Rewards", "Special Effects", "Bad Effects"
 ICONS = "questionicon"
 BOXES = "mysterybox"
+EFFECT_SOUNDS = "soundeffect"
 DEFAULT_ICON = "default"
 BOX_LABELS = ("1", "2", "3", DEFAULT_ICON)
 _ALIASES = {
@@ -62,6 +67,7 @@ _ALIASES = {
     SPECIAL: {"special effects", "special effect", "special", "special effect images"},
     ICONS: {"questionicon", "questionicons", "question icon", "question icons"},
     BOXES: {"mysterybox", "mysteryboxes", "mystery box", "mystery boxes"},
+    EFFECT_SOUNDS: {"soundeffect", "soundeffects", "sound effect", "sound effects"},
     BAD: {"bad effects", "bad effect", "bad", "bad effect images"},
 }
 KIND_FOLDER = {"reward": REWARDS, "special": SPECIAL, "bad": BAD}
@@ -90,6 +96,20 @@ STYLES = {
 
 # what comes after a correct answer -> label shown to the teacher
 AFTER_CORRECT = {"boxes": "Three mystery boxes", "effect": "One reward or effect", "board": "Straight back to the board"}
+
+# name of a file in the folder soundeffect -> label shown to the teacher
+SOUND_EVENTS = {
+    "open": "A tile opens",
+    "correct": "Correct answer",
+    "wrong": "Wrong answer",
+    "reward": "Reward",
+    "special": "Special effect",
+    "bad": "Bad effect",
+    "tick": "Timer, every second",
+    "time": "Time is up",
+    "student": "A student is picked",
+    "win": "End of the game",
+}
 
 # action -> label shown to the teacher
 SPECIAL_ACTIONS = {
@@ -283,6 +303,12 @@ def icon_label(path: Path) -> str:
     if len(stem) == 1 and stem in KOREAN + SYLLABLES:
         return stem
     return str(int(stem)) if re.fullmatch(r"0*[1-9][0-9]?", stem) else ""
+
+
+def sound_event(path: Path) -> str:
+    """'correct.mp3', 'Correct 2.wav' -> 'correct', and '' for a name that is not used."""
+    m = re.fullmatch(r"([a-z]+)[\s_-]*(\d*|\(\d+\))", path.stem.strip().casefold())
+    return m[1] if m and m[1] in SOUND_EVENTS else ""
 
 
 def points_of(folder_name: str) -> int:
@@ -487,7 +513,7 @@ class GameFolder:
     def question_dirs(self) -> list[Path]:
         root = self.folder(QUESTIONS)
         if root is None:
-            effects = {self.folder(w) for w in (REWARDS, SPECIAL, BAD, ICONS, BOXES)}
+            effects = {self.folder(w) for w in (REWARDS, SPECIAL, BAD, ICONS, BOXES, EFFECT_SOUNDS)}
             dirs = [p for p in self.path.iterdir() if p.is_dir() and p not in effects] \
                 if self.path.is_dir() else []
         else:
@@ -551,6 +577,16 @@ class GameFolder:
                 named.setdefault(label, p)
             else:
                 unused.append(p)
+        return named, unused
+
+    def effect_sounds(self) -> tuple[dict[str, list[Path]], list[Path]]:
+        """The teacher's own sound effects by name, and files with a name that is not used."""
+        named, unused = {}, []
+        folder = self.folder(EFFECT_SOUNDS)
+        for p in sorted(folder.iterdir(), key=lambda p: natural_key(p.name)) if folder else []:
+            if is_sound(p):
+                event = sound_event(p)
+                named.setdefault(event, []).append(p) if event else unused.append(p)
         return named, unused
 
     def make_default_icon(self, picture: Path) -> None:
@@ -699,6 +735,7 @@ class GameFolder:
     @staticmethod
     def set_sound(folder: Path, stem: str, source: Path) -> None:
         """Use a sound file as the recording with this name, instead of an earlier one."""
+        folder.mkdir(exist_ok=True)
         old, target = sound_for(folder, stem), folder / (stem + source.suffix.lower())
         if old and old.exists() and source.exists() and old.samefile(source):
             return
@@ -758,7 +795,7 @@ class Library:
 
     def create(self, name: str, board: str = "letters") -> GameFolder:
         path = free_path(self.root, safe_name(name))
-        for which in (QUESTIONS, REWARDS, SPECIAL, BAD, ICONS, BOXES):
+        for which in (QUESTIONS, REWARDS, SPECIAL, BAD, ICONS, BOXES, EFFECT_SOUNDS):
             (path / which).mkdir(parents=True)
         game = GameFolder(path)
         game.settings.board = board
