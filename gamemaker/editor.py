@@ -736,6 +736,10 @@ class EditorScreen(QWidget):
         self.question_sound_row = QHBoxLayout()
         practice.addLayout(self.question_sound_row)
         right.addLayout(practice)
+        self.choices_box = QCheckBox(tr("Multiple choice, with the answers of the other pictures as choices"))
+        self.choices_box.setToolTip(tr("A picture for which you wrote choices keeps its own."))
+        self.choices_box.toggled.connect(self._make_choices)
+        right.addWidget(self.choices_box)
         self.points_row = QWidget()
         points = QHBoxLayout(self.points_row)
         points.setContentsMargins(0, 0, 0, 0)
@@ -767,6 +771,10 @@ class EditorScreen(QWidget):
         self.question_edit.setEnabled(q is not None)
         self.sentence_edit.setText(q.sentence if q else "")
         self.sentence_edit.setEnabled(q is not None)
+        self.choices_box.blockSignals(True)
+        self.choices_box.setChecked(bool(q and q.make_choices))
+        self.choices_box.setEnabled(q is not None)
+        self.choices_box.blockSignals(False)
         clear(self.question_sound_row)
         if q:
             self.question_sound_row.addWidget(self._sound_button(q.path, "question", tr("+ Recording of the question")))
@@ -783,7 +791,7 @@ class EditorScreen(QWidget):
             edit.editingFinished.connect(lambda e=edit, p=pic: self._answer_changed(p, e.text().strip()))
             layout.addWidget(edit)
             layout.addWidget(self._sound_button(pic.path.parent, pic.path.stem, tr("+ Recording")))
-            has = bool(pic.choices)
+            has = bool(pic.choices) and not pic.from_others
             layout.addWidget(button(tr("☰ {n} choices", n=len(pic.choices)) if has else tr("+ Choices"),
                                     lambda p=pic: self._edit_choices(p), "" if has else "link",
                                     tr("Make this a multiple choice question")))
@@ -814,7 +822,7 @@ class EditorScreen(QWidget):
 
     def _edit_choices(self, picture):
         dialog = ChoiceDialog(picture, self)
-        if dialog.exec() and dialog.choices != picture.choices:
+        if dialog.exec() and dialog.choices != picture.choices and (dialog.choices or not picture.from_others):
             file = choices_for(picture.path)
             try:
                 if dialog.choices:
@@ -850,6 +858,13 @@ class EditorScreen(QWidget):
             q.sentence = text
             self.game.settings.questions.setdefault(q.path.name, {})["sentence"] = text
             self.save()
+
+    def _make_choices(self, on: bool):
+        q = self._current()
+        if q:
+            self.game.settings.questions.setdefault(q.path.name, {})["choices"] = on
+            self.save()
+            self.refresh()
 
     def _ticked(self, item):
         q = self.questions[self.list.row(item)]

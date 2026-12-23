@@ -25,7 +25,7 @@ class ShareError(Exception):
 
 def _pictures(files) -> set:
     """Folder and name of every picture, to find the text files that belong to one.  Other text files are private."""
-    return {(p.parent, fold(p.stem)) for p in files if p.suffix.lower() in MEDIA}
+    return {(p.parent, fold(name)) for p in files if p.suffix.lower() in MEDIA for name in (p.stem, p.name)}
 
 
 def _wanted(path, pictures: set) -> bool:
