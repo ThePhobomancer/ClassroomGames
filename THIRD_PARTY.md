@@ -1,6 +1,6 @@
 # Work by others in this program
 
-## Fluent Emoji (the sample pictures)
+## Fluent Emoji (the sample pictures, and the emojis in the picture library)
 
 MIT License
 
@@ -18,6 +18,10 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
 OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Emojibase (the English and Korean names of the emojis)
+
+MIT License, as above. Copyright (c) 2017-2019 Miles Johnson. https://emojibase.dev
 
 ## NanumGothic (the Korean font)
 

@@ -55,6 +55,7 @@ SOUND_EXTS = {".mp3", ".wav", ".ogg", ".m4a", ".aac", ".flac", ".opus", ".wma"}
 UNSUPPORTED_EXTS = {".heic", ".heif", ".avif", ".wmf", ".emf"}
 SETTINGS_FILE = "game.json"
 PROGRESS_FILE = ".unfinished-game.json"
+PICTURE_LIBRARY = "Picture library"
 
 QUESTIONS, REWARDS, SPECIAL, BAD = "Questions", "Rewards", "Special Effects", "Bad Effects"
 ICONS = "questionicon"
@@ -903,6 +904,10 @@ class Library:
         self.root = Path(data["root"]) if isinstance(data.get("root"), str) else Path(root)
         self.linked = [Path(p) for p in data.get("linked", []) if isinstance(p, str)]
         self.language = data["language"] if isinstance(data.get("language"), str) else "en"
+        self.use_emojis = data.get("emojis") is not False                  # in the picture library
+        self.use_games = data.get("pictures_of_games") is not False
+        removed = data.get("removed_emojis")
+        self.removed_emojis = {n for n in (removed if isinstance(removed, list) else []) if isinstance(n, str)}
         lists = data.get("classes")
         self.classes: dict[str, list[str]] = {
             name: [s for s in students if isinstance(s, str)]
@@ -911,21 +916,32 @@ class Library:
     def save(self) -> None:
         self.config_file.parent.mkdir(parents=True, exist_ok=True)
         self.config_file.write_text(json.dumps({"root": str(self.root), "linked": [str(p) for p in self.linked],
-                                                "classes": self.classes, "language": self.language}, indent=2, ensure_ascii=False),
+                                                "classes": self.classes, "language": self.language,
+                                                "emojis": self.use_emojis, "pictures_of_games": self.use_games,
+                                                "removed_emojis": sorted(self.removed_emojis)},
+                                               indent=2, ensure_ascii=False),
                                     encoding="utf-8")
 
+    @property
+    def pictures_folder(self) -> Path:
+        """The teacher's own pictures for every game, see picture_library.py."""
+        return self.root / PICTURE_LIBRARY
+
     def games(self) -> list[GameFolder]:
-        inside = [p for p in self.root.iterdir() if p.is_dir() and not p.name.startswith(".")] \
-            if self.root.is_dir() else []
+        inside = [p for p in self.root.iterdir() if p.is_dir() and not p.name.startswith(".")
+                  and p.name != PICTURE_LIBRARY] if self.root.is_dir() else []
         paths = {p.resolve(): p for p in inside + [p for p in self.linked if p.is_dir()]}
         return [open_game(p) for p in sorted(paths.values(), key=lambda p: natural_key(p.name))]
 
     def create(self, name: str, board: str = "letters") -> GameFolder:
         from .textgame import TextGame
-        game = TextGame.make(free_path(self.root, safe_name(name)))
+        game = TextGame.make(self._new_path(safe_name(name)))
         game.settings.board = board
         game.save()
         return game
+
+    def _new_path(self, name: str) -> Path:
+        return free_path(self.root, name + " (2)" if name.casefold() == PICTURE_LIBRARY.casefold() else name)
 
     def duplicate(self, game: GameFolder) -> GameFolder:
         target = free_path(self.root, tr("{name} copy", name=game.name))
@@ -935,7 +951,7 @@ class Library:
     def convert(self, game: GameFolder) -> GameFolder:
         """A copy of an older game, with its questions in a text file.  The old one stays as it is."""
         from .textgame import convert
-        return convert(game, free_path(self.root, tr("{name} (new)", name=game.name)))
+        return convert(game, self._new_path(tr("{name} (new)", name=game.name)))
 
     def link(self, path: Path) -> GameFolder:
         path = Path(path)

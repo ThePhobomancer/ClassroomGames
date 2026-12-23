@@ -363,6 +363,42 @@ class TextGame(GameFolder):
             block.items.append(item)
         return self._add_block(block)
 
+    def add_rows(self, rows) -> int:
+        """Questions from a word list or a spreadsheet, see word_rows.py.  Rows without a picture are left out.
+
+        Rows with the same question go together, also with a question that is here already.
+        """
+        from .picture_library import as_file
+        doc, media, items = self.document(), self._media(), {}
+        blocks = {(fold(b.text), fold(b.category)): b for b in reversed(doc.blocks)}
+        added = 0
+        with tempfile.TemporaryDirectory(prefix="gamemaker-") as temp:
+            for row in rows:
+                if not row.entry:
+                    continue
+                key = (fold(row.question), fold(row.category))
+                block = blocks.get(key)
+                if block is None:
+                    block = blocks[key] = Block(row.question, row.category, row.sentence)
+                    if not doc.blocks:
+                        block.notes, doc.notes = doc.notes, []
+                    doc.blocks.append(block)
+                block.sentence = block.sentence or row.sentence
+                known = items.get(row.entry)
+                if known:                       # the same picture again
+                    item = Item(known.name, row.answer, row.points, known.sound)
+                else:
+                    file = as_file(row.entry, Path(temp), row.answer if row.entry.sound else "")
+                    item = items[row.entry] = self._copy_picture(media, file, row.answer, row.points)
+                    if row.entry.sound:
+                        item.sound = self._copy_recording(row.entry.sound, Path(item.name).stem)
+                item.choices = list(row.choices)
+                block.items.append(item)
+                added += 1
+        if added:
+            self._write()
+        return added
+
     def _copy_picture(self, media: dict[str, Path], source: Path, answer: str, points: int) -> Item:
         if source in media.values():       # it is in the images folder already
             path = source
