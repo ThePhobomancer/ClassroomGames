@@ -133,6 +133,10 @@ class FitLabel(QWidget):
         self.setAccessibleName(text)
         self.update()
 
+    def set_biggest(self, size: int) -> None:
+        self.biggest = size
+        self.update()
+
     def paintEvent(self, _):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)

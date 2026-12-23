@@ -22,9 +22,10 @@ class ChoiceDialog(QDialog):
         self.resize(560, 480)
         layout = QVBoxLayout(self)
         head = QHBoxLayout()
-        image = QLabel()
-        image.setPixmap(thumbnail(picture.path, 110, 90))
-        head.addWidget(image)
+        if picture.path:
+            image = QLabel()
+            image.setPixmap(thumbnail(picture.path, 110, 90))
+            head.addWidget(image)
         hint = QLabel(tr("Write one choice in each box, and tick the right one. The game mixes them. "
                       "Leave all boxes empty for a question without choices."))
         hint.setObjectName("hint")

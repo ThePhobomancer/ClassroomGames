@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import tempfile
 from pathlib import Path
 
 from PySide6.QtCore import QFile, QSize, QStandardPaths, Qt, QTimer, QUrl, Signal
@@ -12,10 +13,12 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDia
                                QTabWidget, QToolButton, QVBoxLayout, QWidget)
 
 from .choice_dialog import ChoiceDialog
+from .library_dialog import LibraryDialog, RowsDialog, ask_sheet, ask_words
+from .picture_library import PictureLibrary, as_file
 from .i18n import LANGUAGES, language, pictures, tr
 from .library import (AFTER_CORRECT, BAD, BAD_ACTIONS, BOARDS, BOXES, DEFAULT_ICON, EFFECT_SOUNDS, ICONS, IMAGE_EXTS, JEOPARDY_POINTS, KIND_FOLDER, QUESTIONS, REWARDS, SOUND_EVENTS, SOUND_EXTS, SPECIAL, SPECIAL_ACTIONS, STYLES, VIDEO_EXTS,
                       GameFolder, Library, fold, icon_label, is_choice_file, is_image,
-                      is_sound, question_folders_in, sound_event, style_of, use_style)
+                      is_sound, natural_key, question_folders_in, sound_event, style_of, use_style)
 from .flashcards import CARD_STYLES, GRIDS, PAPERS, make_pdf, printable
 from .recorder import RecordDialog
 from .sharing import ShareError, open_shared, save_game
@@ -221,6 +224,32 @@ class ClassListDialog(QDialog):
         self.accept()
 
 
+class CheckDialog(QDialog):
+    """What to look at before class."""
+
+    def __init__(self, game: GameFolder, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle(tr("Check this game"))
+        self.resize(620, 460)
+        layout = QVBoxLayout(self)
+        self.found = game.check()
+        ready = game.picture_count() > 0
+        head = QLabel((tr("Ready to play: {content}.", content=game.size_text()) if ready else
+                       tr("This game cannot be played yet.")) + " " +
+                      (tr("Some things to look at:") if self.found else tr("Nothing is missing.")))
+        head.setObjectName("h2")
+        head.setWordWrap(True)
+        layout.addWidget(head)
+        self.text = QPlainTextEdit(readOnly=True)
+        self.text.setPlainText("\n\n".join("\n".join([title + ":"] + ["  • " + line for line in lines])
+                                           for title, lines in self.found))
+        self.text.setVisible(bool(self.found))
+        layout.addWidget(self.text, 1)
+        box = QDialogButtonBox(QDialogButtonBox.Close)
+        box.rejected.connect(self.reject)
+        layout.addWidget(box)
+
+
 class HomeScreen(QWidget):
     play = Signal(object)
     edit = Signal(object)
@@ -238,6 +267,8 @@ class HomeScreen(QWidget):
         head.addStretch()
         head.addWidget(button(tr("Class lists…"), lambda: ClassListDialog(self.library, self).exec(),
                               tip=tr("Names for the student picker")))
+        head.addWidget(button(tr("Picture library…"), self.show_library,
+                              tip=tr("Pictures and emojis for all your games")))
         head.addWidget(button(tr("Open a game folder…"), self.link, tip=tr("Use a game that is stored somewhere else, "
                                                                     "such as a USB stick")))
         head.addWidget(button(tr("Open a shared game…"), self.open_shared, tip=tr("A game that was saved as one file")))
@@ -258,6 +289,23 @@ class HomeScreen(QWidget):
         self.languages.activated.connect(lambda _: self.language_chosen.emit(self.languages.currentData()))
         row.addWidget(self.languages)
         layout.addLayout(row)
+        row = QHBoxLayout()
+        self.search = QLineEdit()
+        self.search.setPlaceholderText(tr("Search your games"))
+        self.search.setClearButtonEnabled(True)
+        self.search.setMaximumWidth(320)
+        self.groups = QComboBox()
+        self.groups.setMinimumWidth(180)
+        self.groups.setAccessibleName(tr("Group"))
+        self.search.textChanged.connect(self._show_games)
+        self.groups.activated.connect(self._show_games)
+        row.addWidget(self.search, 1)
+        row.addWidget(self.groups)
+        row.addStretch()
+        self.search_row = QWidget()
+        self.search_row.setLayout(row)
+        row.setContentsMargins(0, 0, 0, 0)
+        layout.addWidget(self.search_row)
         area = QScrollArea(widgetResizable=True)
         area.setFrameShape(QFrame.NoFrame)
         host = QWidget()
@@ -275,19 +323,55 @@ class HomeScreen(QWidget):
         columns = max(1, (self.width() - 60) // 306)
         if columns != self.columns:
             self.columns = columns
-            self.refresh()
+            self._show_games()
 
     def refresh(self) -> None:
-        clear(self.grid)
         self.where.setText(tr("Games are kept in {folder}", folder=self.library.root))
         try:
-            games = self.library.games()
+            self.games = self.library.games()
         except OSError as err:
-            games = []
+            self.games = []
             self.where.setText(tr("This folder cannot be read: {error}", error=err))
-        for i, game in enumerate(games):
-            self.grid.addWidget(self._card(game), i // self.columns, i % self.columns)
-        if not games:
+        names = sorted({g.settings.group for g in self.games if g.settings.group}, key=natural_key)
+        keep = self.groups.currentData()
+        self.groups.clear()
+        self.groups.addItem(tr("All groups"), None)
+        for name in names:
+            self.groups.addItem(name, name)
+        if names:
+            self.groups.addItem(tr("Without a group"), "")
+        self.groups.setCurrentIndex(max(0, self.groups.findData(keep) if keep is not None else 0))
+        self.groups.setVisible(bool(names))
+        self.search_row.setVisible(bool(names) or len(self.games) > 3)
+        self._show_games()
+
+    def shown_games(self) -> list[GameFolder]:
+        """Those that fit the search and the group, sorted by group."""
+        words, group = fold(self.search.text()).split(), self.groups.currentData()
+        games = [g for g in self.games if group in (None, g.settings.group)
+                 and all(w in fold(f"{g.name} {g.settings.group}") for w in words)]
+        return sorted(games, key=lambda g: (not g.settings.group, natural_key(g.settings.group)))
+
+    def _show_games(self, *_) -> None:
+        clear(self.grid)
+        row = column = 0
+        heading = None
+        for game in self.shown_games():
+            group = game.settings.group
+            if self.groups.count() > 1 and group != heading:
+                heading, row, column = group, row + (column > 0), 0
+                label = QLabel(group or tr("Without a group"))
+                label.setTextFormat(Qt.PlainText)
+                label.setObjectName("h2")
+                self.grid.addWidget(label, row, 0, 1, self.columns)
+                row += 1
+            self.grid.addWidget(self._card(game), row, column)
+            column += 1
+            if column == self.columns:
+                row, column = row + 1, 0
+        if self.games and not self.shown_games():
+            self.grid.addWidget(QLabel(tr("No game fits this search.")), 0, 0)
+        if not self.games:
             self.grid.addWidget(QLabel(tr("No games here yet. Click “New game” to make the first one.")), 0, 0)
 
     def _card(self, game: GameFolder) -> QWidget:
@@ -303,7 +387,7 @@ class HomeScreen(QWidget):
         name.setObjectName("h2")
         name.setWordWrap(True)
         count = game.picture_count()
-        info = QLabel(f"{tr(BOARDS[game.settings.board])}  ·  {pictures(count)}")
+        info = QLabel(f"{tr(BOARDS[game.settings.board])}  ·  {game.size_text()}")
         info.setObjectName("hint")
         row = QHBoxLayout()
         go = button(tr("▶ Play"), lambda: self.play.emit(game), "primary")
@@ -316,6 +400,8 @@ class HomeScreen(QWidget):
         menu.addAction(tr("Make a copy"), lambda: self.duplicate(game))
         if not game.text_file:
             menu.addAction(tr("Make a copy with the new folders…"), lambda: self.convert(game))
+        menu.addAction(tr("Put in a group…"), lambda: self.set_group(game))
+        menu.addAction(tr("Check this game…"), lambda: CheckDialog(game, self).exec())
         share = menu.addAction(tr("Share as one file…"), lambda: self.share(game))
         cards = menu.addAction(tr("Print flashcards…"), lambda: FlashcardDialog(game, self).exec())
         share.setEnabled(count > 0)
@@ -334,8 +420,25 @@ class HomeScreen(QWidget):
         layout.addLayout(row)
         return card
 
+    def show_library(self):
+        LibraryDialog(PictureLibrary(self.library), self).exec()
+
+    def set_group(self, game):
+        names = [self.groups.itemText(i) for i in range(1, self.groups.count() - 1)]
+        now = game.settings.group
+        name, ok = QInputDialog.getItem(self, tr("Put in a group"), tr(
+            "Group, for example “Grade 3” or “Book 2”. Leave it empty for no group."), [""] + names,
+            names.index(now) + 1 if now in names else 0, True)
+        if ok:
+            game.settings.group = " ".join(name.split())
+            try:
+                game.save()
+            except OSError as err:
+                show_error(self, err)
+            self.refresh()
+
     def create(self):
-        guide = NewGameGuide(self)
+        guide = NewGameGuide(self, self.library)
         if guide.exec():
             try:
                 game = self.library.create(guide.name.text(), guide.board())
@@ -513,9 +616,9 @@ class EditorScreen(QWidget):
     closed = Signal()
     play = Signal(object)
 
-    def __init__(self, game: GameFolder, sounds: Sounds | None = None):
+    def __init__(self, game: GameFolder, sounds: Sounds | None = None, library: Library | None = None):
         super().__init__()
-        self.game, self.sounds = game, sounds
+        self.game, self.sounds, self.library = game, sounds, library
         self.recording = Recording(self)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(24, 18, 24, 18)
@@ -529,6 +632,8 @@ class EditorScreen(QWidget):
         head.addWidget(button(tr("Open the folder"), lambda: open_folder(game.path)))
         head.addWidget(button(tr("Paste picture"), self.paste, tip=tr("Ctrl+V: puts a copied picture on this page")))
         head.addWidget(button(tr("Flashcards…"), lambda: FlashcardDialog(self.game, self).exec()))
+        head.addWidget(button(tr("Check"), lambda: CheckDialog(self.game, self).exec(),
+                              tip=tr("Lists what is missing or not used in this game")))
         head.addWidget(button(tr("Refresh"), self.refresh, tip=tr("Look again after changing files yourself")))
         self.play_button = button(tr("▶ Play"), lambda: self.play.emit(self.game), "primary")
         head.addWidget(self.play_button)
@@ -763,11 +868,23 @@ class EditorScreen(QWidget):
         left.addWidget(self.list, 1)
         self.new_button = button(tr("+ New question"), self.new_question, "primary")
         left.addWidget(self.new_button)
-        left.addWidget(button(tr("Add folders of pictures…"), self.import_folder,
-                              tip=tr("The folder name becomes the question. The pictures are copied.")))
+        many = QPushButton(tr("Add many at once"))
+        menu = QMenu(many)
+        if self.game.text_file and self.library:
+            menu.addAction(tr("Paste a word list…"), self.paste_words)
+            menu.addAction(tr("Import a spreadsheet…"), self.import_sheet)
+        menu.addAction(tr("Add folders of pictures…"), self.import_folder)
+        many.setMenu(menu)
+        left.addWidget(many)
         if self.game.text_file:
-            left.addWidget(button(tr("Open questions.txt"), lambda: open_folder(self.game.text_file),
-                                  tip=tr("All questions and answers are in this text file. You can change them there too.")))
+            file = QPushButton("questions.txt")
+            file.setToolTip(tr("All questions and answers are in this text file. You can change them there too."))
+            menu = QMenu(file)
+            menu.addAction(tr("Open questions.txt"), lambda: open_folder(self.game.text_file))
+            self.versions = menu.addMenu(tr("Go back to an earlier version"))
+            menu.aboutToShow.connect(self._show_versions)
+            file.setMenu(menu)
+            left.addWidget(file)
         row.addLayout(left)
         self.right = QWidget()
         right = QVBoxLayout(self.right)
@@ -779,6 +896,8 @@ class EditorScreen(QWidget):
         self.question_edit.editingFinished.connect(self._question_changed)
         form.addWidget(self.question_edit, 1)
         form.addWidget(button(tr("Add pictures…"), self.add_pictures, "primary"))
+        if self.library:
+            form.addWidget(button(tr("From the library…"), self.add_from_library))
         form.addWidget(button(tr("Remove"), self.remove_question, tip=tr("Move this question to the recycle bin")))
         right.addLayout(form)
         self.category_row = QWidget()
@@ -815,7 +934,19 @@ class EditorScreen(QWidget):
             points.addWidget(QLabel(tr("They go into a folder with that name.")))
         points.addStretch()
         right.addWidget(self.points_row)
-        hint = QLabel(tr("The text under a picture is the possible answer. A new picture gets its file name as the answer, "
+        self.text_row = QWidget()              # the answer of a question without a picture
+        text_row = QHBoxLayout(self.text_row)
+        text_row.setContentsMargins(0, 0, 0, 0)
+        text_row.addWidget(QLabel(tr("Answer")))
+        self.text_answer = PasteEdit()
+        self.text_answer.editingFinished.connect(self._text_answer_changed)
+        text_row.addWidget(self.text_answer, 1)
+        self.text_choices = button("", lambda: self._edit_choices(self._text_question()))
+        text_row.addWidget(self.text_choices)
+        self.text_points = QHBoxLayout()
+        text_row.addLayout(self.text_points)
+        right.addWidget(self.text_row)
+        self.picture_hint = hint = QLabel(tr("The text under a picture is the possible answer. A new picture gets its file name as the answer, "
                          "and you can type another one. Leave it empty to show no answer."))
         hint.setWordWrap(True)
         hint.setObjectName("hint")
@@ -852,8 +983,11 @@ class EditorScreen(QWidget):
         self.category_edit.setText(q.category if q else "")
         self.category_edit.setEnabled(q is not None)
         self.points_row.setVisible(jeopardy)
+        self._show_text_question(q, jeopardy)
         cards = []
         for pic in q.pictures if q else []:
+            if not pic.path:
+                continue
             card, layout = picture_card(pic.path, lambda _, p=pic: self._remove_picture(p))
             edit = PasteEdit(pic.answer)
             edit.setPlaceholderText(tr("No answer"))
@@ -873,8 +1007,89 @@ class EditorScreen(QWidget):
                     lambda _, c=value, p=pic: self._points_changed(q, p, c.currentData()))
                 layout.addWidget(value)
             cards.append(card)
-        self.picture_grid.set_cards(cards, tr("Drag pictures or short videos here, or click “Add pictures”.") if q else
+        self.picture_hint.setVisible(bool(cards))
+        self.points_row.setVisible(jeopardy and (bool(cards) or not self.game.text_file))
+        self.picture_grid.set_cards(cards, tr(
+            "This question has no picture, so the class only sees the text. For pictures or short videos, drag them here "
+            "or click “Add pictures”.") if self._text_question() else
+                                    tr("Drag pictures or short videos here, or click “Add pictures”.") if q else
                                     tr("Click “New question” to begin, or drag folders of pictures here."))
+
+    def _text_question(self):
+        """The only 'picture' of a question without one."""
+        q = self._current()
+        return next((p for p in q.pictures if not p.path), None) if q else None
+
+    def _show_text_question(self, q, jeopardy: bool):
+        pic = self._text_question()
+        self.text_row.setVisible(pic is not None)
+        clear(self.text_points)
+        if not pic:
+            return
+        self.text_answer.setText(pic.answer)
+        self.text_answer.setPlaceholderText(pic.solution or tr("No answer"))
+        self.text_choices.setText(tr("☰ {n} choices", n=len(pic.choices)) if pic.choices else tr("+ Choices"))
+        if jeopardy:
+            value = self._points_box(q, pic.points)
+            value.setAccessibleName(tr("Points for {name}", name=q.text))
+            value.currentIndexChanged.connect(lambda _: self._points_changed(q, pic, value.currentData()))
+            self.text_points.addWidget(value)
+
+    def _text_answer_changed(self):
+        pic = self._text_question()
+        if pic:
+            self._answer_changed(pic, self.text_answer.text().strip())
+
+    # -- many at once
+    def paste_words(self):
+        dialog = ask_words(self.library, self)
+        if dialog:
+            self._add_rows(dialog)
+
+    def import_sheet(self):
+        dialog = ask_sheet(self.library, self)
+        if dialog:
+            self._add_rows(dialog)
+
+    def _add_rows(self, dialog: RowsDialog):
+        before = len(self.questions)
+        self._try(self.game.add_rows, dialog.result_rows, dialog.text_questions)
+        dialog.deleteLater()
+        self.refresh()
+        if len(self.questions) > before:
+            self.list.setCurrentRow(before)
+
+    def _from_library(self, add):
+        """add(files) gets the chosen pictures, with their recordings beside them."""
+        dialog = LibraryDialog(PictureLibrary(self.library), self, "many")
+        if dialog.exec():
+            with tempfile.TemporaryDirectory(prefix="gamemaker-") as temp:
+                try:
+                    files = [as_file(e, Path(temp)) for e in dialog.chosen]
+                except OSError as err:
+                    files = []
+                    show_error(self, err)
+                if files:
+                    add(files)
+        dialog.deleteLater()
+
+    def add_from_library(self):
+        q = self._current()
+        if not q:
+            return self.new_question()
+        self._from_library(lambda files: self._copy_question(q, files))
+
+    # -- earlier versions of questions.txt
+    def _show_versions(self):
+        self.versions.clear()
+        for file in self.game.backups():
+            self.versions.addAction(file.stem.removeprefix("questions ")[:19].replace(".", ":"), lambda f=file: self.go_back(f))
+        self.versions.setEnabled(not self.versions.isEmpty())
+
+    def go_back(self, file: Path):
+        self.recording.stop()
+        self._try(self.game.restore, file)
+        self.refresh()
 
     @staticmethod
     def _points_box(q, selected: int) -> QComboBox:
@@ -1058,6 +1273,9 @@ class EditorScreen(QWidget):
         hint.setWordWrap(True)
         row.addWidget(hint, 1)
         row.addWidget(button(tr("Add pictures…"), lambda: self._add_effects(kind, self._pick_files()), "primary"))
+        if self.library:
+            row.addWidget(button(tr("From the library…"), lambda: self._from_library(
+                lambda files: self._add_effects(kind, files))))
         layout.addLayout(row)
         grid = PictureGrid()
         grid.dropped.connect(lambda paths: self._add_effects(

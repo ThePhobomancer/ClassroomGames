@@ -31,6 +31,10 @@ def pictures(n: int) -> str:
     return tr("{n} picture", n=n) if n == 1 else tr("{n} pictures", n=n)
 
 
+def text_questions(n: int) -> str:
+    return tr("{n} text question", n=n) if n == 1 else tr("{n} text questions", n=n)
+
+
 def team_name(name: str, number: int) -> str:
     """'Team 1' in the language of the app, as long as the teacher gave it no other name."""
     return tr("Team {n}", n=number) if name in ("", f"Team {number}", f"{number}팀") else name

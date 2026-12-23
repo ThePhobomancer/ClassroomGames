@@ -12,7 +12,10 @@
     - on the box
     - under the box
 
-Choices, 'Sound' and 'Answer' belong to the picture above them, or to all pictures of the question when they come
+    Question: What is the capital of France?
+    Answer: Paris
+
+A question does not need a picture.  Choices, 'Sound' and 'Answer' belong to the picture above them, or to all pictures of the question when they come
 before the first one.  For Jeopardy, 'Points' counts for the pictures below it, and 'Category' for the questions
 below it.  Empty lines have no meaning.
 
@@ -73,13 +76,15 @@ class Block:
     items: list[Item] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)        # above the question
     unread: list[str] = field(default_factory=list)
+    points: int = 0                # of a question that has no pictures
     line: int = 0
 
-    def answer_of(self, item: Item) -> str:
-        return self.answer if item.answer is None else item.answer
+    def answer_of(self, item: Item | None) -> str:
+        return self.answer if item is None or item.answer is None else item.answer
 
-    def choices_of(self, item: Item) -> list[Choice]:
-        return parse_choices("\n".join(item.choices or self.choices), self.answer_of(item))
+    def choices_of(self, item: Item | None) -> list[Choice]:
+        """Without a picture: those of the question itself."""
+        return parse_choices("\n".join(item and item.choices or self.choices), self.answer_of(item))
 
 
 @dataclass
@@ -116,7 +121,7 @@ def parse(text: str) -> Document:
     def finish() -> None:
         """'Points' may also come after the only picture of a question."""
         if block and points and not points_used:
-            for one in block.items:
+            for one in block.items or [block]:
                 one.points = one.points or points
 
     for number, raw in enumerate(text.replace("\0", "").splitlines(), 1):
@@ -196,8 +201,8 @@ def parse(text: str) -> Document:
         for owner in (block, *block.items):
             if not owner.choices:
                 continue
-            asked = block.items if owner is block and block.items else [owner] if owner is not block else []
-            if any(not any(c.right for c in block.choices_of(i)) for i in asked if i is owner or not i.choices):
+            asked = [None] if not block.items else [i for i in block.items if not i.choices] if owner is block else [owner]
+            if any(not any(c.right for c in block.choices_of(i)) for i in asked):
                 problem(owner.line, tr("The choices need two lines or more, with a * in front of the right one."))
     return doc
 
@@ -224,7 +229,8 @@ def write(doc: Document) -> str:
         out += [] if block.use else ["Use: no"]
         out += [f"{word}: {value}" for word, value in (
             ("Sentence", block.sentence), ("Sound", block.sound), ("Answer", block.answer),
-            ("Choices", OTHER_ANSWERS if block.other_answers else "")) if value]
+            ("Choices", OTHER_ANSWERS if block.other_answers else ""),
+            ("Points", block.points if not block.items else "")) if value]
         out += _choice_lines(block.choices) + block.unread
         points = 0
         for item in block.items:

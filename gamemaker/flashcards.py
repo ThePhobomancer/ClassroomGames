@@ -21,7 +21,7 @@ PAPERS = {"A4": QPageSize.A4, "Letter": QPageSize.Letter}
 
 def printable(questions: list[QuestionFolder]) -> list[tuple[QuestionFolder, Picture]]:
     """Every picture of these questions.  Videos cannot be printed."""
-    return [(q, p) for q in questions for p in q.pictures if is_image(p.path)]
+    return [(q, p) for q in questions for p in q.pictures if p.path and is_image(p.path)]
 
 
 def make_pdf(cards: list[tuple[QuestionFolder, Picture]], target: Path, style: str = "word", per_page: int = 4,

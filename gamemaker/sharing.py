@@ -6,13 +6,12 @@ import json
 import shutil
 import tempfile
 import zipfile
-from dataclasses import asdict
 from pathlib import Path, PurePosixPath
 
 from .choices import CHOICE_EXT
 from .i18n import tr
 from .library import (IMAGE_EXTS, KIND_FOLDER, SETTINGS_FILE, SOUND_EXTS, VIDEO_EXTS, GameFolder, Library, Settings,
-                      fold, free_path, is_known_folder, open_game, safe_name)
+                      fold, free_path, is_known_folder, is_too_new, open_game, safe_name)
 from .textgame import TEXT_FILE, TextGame
 
 ALLOWED = IMAGE_EXTS | VIDEO_EXTS | SOUND_EXTS
@@ -37,7 +36,7 @@ def _wanted(path, pictures: set) -> bool:
 
 def save_game(game: GameFolder, target: Path) -> None:
     """Write the whole game to a zip file.  Class lists are not part of a game, so no names go along."""
-    settings = asdict(game.settings) | {"student_class": ""}
+    settings = game.saved_settings() | {"student_class": "", "group": ""}
     handle, name = tempfile.mkstemp(prefix=".sharing-", suffix=".zip", dir=target.parent)
     temp = Path(name)
     try:
@@ -116,9 +115,13 @@ def _unpack(library: Library, z: zipfile.ZipFile, name: str) -> GameFolder:
         for parts, info in entries:
             if parts == (SETTINGS_FILE,):
                 try:
-                    settings = Settings.from_dict(json.loads(z.read(info).decode("utf-8-sig")))
+                    data = json.loads(z.read(info).decode("utf-8-sig"))
+                    settings = Settings.from_dict(data)
                 except ValueError:
-                    pass                # the pictures are still useful
+                    continue            # the pictures are still useful
+                if is_too_new(data):
+                    raise ShareError(tr("This game was made with a newer version of the program. Update the program to "
+                                        "open it."))
             elif parts[-1] != SETTINGS_FILE:
                 target = temp.joinpath(*names.path(parts))
                 target.parent.mkdir(parents=True, exist_ok=True)

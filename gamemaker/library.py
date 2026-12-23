@@ -47,7 +47,8 @@ from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 
 from .choices import CHOICE_EXT, Choice, choices_from, read_choices, write_choices
-from .i18n import tr
+from .i18n import pictures as pictures_text
+from .i18n import text_questions, tr
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".svg", ".tif", ".tiff"}
 VIDEO_EXTS = {".mp4", ".m4v", ".mov", ".webm", ".mkv", ".avi", ".wmv", ".mpg", ".mpeg", ".ogv"}
@@ -365,6 +366,7 @@ class Settings:
     after_correct: str = "boxes"   # see AFTER_CORRECT
     final_round: bool = True       # Jeopardy only
     winner_screen: bool = True     # Jeopardy only: podium and confetti
+    group: str = ""                # on the list of games, such as "Grade 3"
     student_class: str = ""        # class list for the student picker, "" = no picker
     questions: dict = field(default_factory=dict)  # folder -> {"text", "sentence", "use", "choices"}
     answers: dict = field(default_factory=dict)    # "folder/file" -> str
@@ -410,7 +412,7 @@ def use_style(settings: Settings, name: str) -> None:
 
 @dataclass
 class Picture:
-    path: Path
+    path: Path | None        # None in a question that is only text
     answer: str
     sound: Path | None = None
     points: int = 0          # 0 = none
@@ -455,10 +457,12 @@ class GameFolder:
     """One game on disk, with the names of folders and files as questions and answers."""
 
     text_file: Path | None = None          # questions.txt, in a game that has one
+    format = 1                             # goes up when the layout of a game changes
 
     def __init__(self, path):
         self.path = Path(path)
         self.settings_error = ""
+        self.too_new = False           # made with a later version of the app, so nothing may be changed
         self.settings = self._load()
 
     @property
@@ -468,20 +472,31 @@ class GameFolder:
     def _load(self) -> Settings:
         file = self.path / SETTINGS_FILE
         try:
-            return Settings.from_dict(json.loads(file.read_text(encoding="utf-8-sig")))
+            data = json.loads(file.read_text(encoding="utf-8-sig"))
+            self.too_new = is_too_new(data)
+            return Settings.from_dict(data)
         except FileNotFoundError:
             return Settings()
         except (OSError, ValueError) as err:
             self.settings_error = tr("game.json could not be read ({error}). Standard options are used.", error=err)
             return Settings()
 
+    def saved_settings(self) -> dict:
+        """What goes into game.json."""
+        return {"format": self.format} | asdict(self.settings)
+
+    def _allow_changes(self) -> None:
+        if self.too_new:
+            raise OSError(tr("This game was made with a newer version of the program. Update the program to change it."))
+
     def save(self) -> None:
+        self._allow_changes()
         file = self.path / SETTINGS_FILE
         if self.settings_error and file.exists():  # keep the damaged file for the teacher
             shutil.copy2(file, free_path(self.path, "game.json.damaged"))
             self.settings_error = ""
         temp = file.with_suffix(".tmp")
-        temp.write_text(json.dumps(asdict(self.settings), indent=2, ensure_ascii=False), encoding="utf-8")
+        temp.write_text(json.dumps(self.saved_settings(), indent=2, ensure_ascii=False), encoding="utf-8")
         os.replace(temp, file)
 
     # -- an unfinished game
@@ -607,16 +622,26 @@ class GameFolder:
 
     def cover(self) -> Path | None:
         return self.extra_image("cover") or next(
-            (pic.path for q in self.questions() for pic in q.pictures if is_image(pic.path)), None)
+            (pic.path for q in self.questions() for pic in q.pictures if pic.path and is_image(pic.path)), None)
 
     def picture_count(self) -> int:
+        """How many things there are to ask, with or without a picture."""
         return sum(len(q.pictures) for q in self.questions() if q.use)
+
+    def size_text(self) -> str:
+        """'12 pictures, 3 text questions'"""
+        found = [p for q in self.questions() if q.use for p in q.pictures]
+        text = sum(p.path is None for p in found)
+        parts = [pictures_text(len(found) - text)] if text < len(found) or not found else []
+        return ", ".join(parts + ([text_questions(text)] if text else []))
 
     def problems(self) -> list[str]:
         out = [self.settings_error] if self.settings_error else []
+        if self.too_new:
+            out.append(tr("This game was made with a newer version of the program. Some things may be missing here."))
         questions = self.questions()
         if not any(q.pictures for q in questions if q.use):
-            out.append(tr("Add at least one question with a picture or video before playing."))
+            out.append(self._nothing_to_play())
         empty = [q.text for q in questions if q.use and not q.pictures]
         if empty and len(empty) < len(questions):
             out.append(tr("No pictures yet in: {names}", names=", ".join(empty)))
@@ -645,6 +670,29 @@ class GameFolder:
             out.append(tr("These pictures cannot be shown. Save them as JPG or PNG: {names}",
                           names=", ".join(skipped[:5]) + (" ..." if len(skipped) > 5 else "")))
         return out
+
+    def check(self) -> list[tuple[str, list[str]]]:
+        """Everything to look at before class: titles, each with a list."""
+        questions = self.questions()
+        silent = [q.text + (f"  ({p.path.name})" if p.path else "") for q in questions if q.use
+                  for p in q.pictures if not p.solution]
+        found = [(tr("To repair or to look at"), self.problems()),
+                 (tr("Without an answer"), silent),
+                 (tr("Recordings that are not used"), [p.name for p in self.unused_recordings()]),
+                 (tr("Not ticked, so not in the game"), [q.text for q in questions if not q.use])]
+        return [(title, lines) for title, lines in found if lines]
+
+    def unused_recordings(self) -> list[Path]:
+        """Recordings that have the name of nothing."""
+        out = []
+        for d in self.question_dirs():
+            for folder in [d] + [s for s in d.iterdir() if s.is_dir() and points_of(s.name)]:
+                stems = {fold(p.stem) for p in list_media(folder)} | ({"question"} if folder == d else set())
+                out += [p for p in sorted(folder.iterdir()) if is_sound(p) and fold(p.stem) not in stems]
+        return out
+
+    def _nothing_to_play(self) -> str:
+        return tr("Add at least one question with a picture or video before playing.")
 
     def _picture_folders(self) -> list[Path]:
         return self.question_dirs()
@@ -864,6 +912,12 @@ def read_question_folder(d: Path, saved: dict, all_answers: dict) -> QuestionFol
 def use_other_answers(picture: Picture, pictures: list[Picture]) -> None:
     picture.choices = choices_from([p.answer for p in pictures], picture.answer)
     picture.from_others = bool(picture.choices)
+
+
+def is_too_new(data) -> bool:
+    """For what is in game.json."""
+    from .textgame import TextGame
+    return isinstance(data, dict) and type(data.get("format")) is int and data["format"] > TextGame.format
 
 
 def open_game(path: Path) -> GameFolder:

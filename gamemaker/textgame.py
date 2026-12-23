@@ -16,6 +16,7 @@
             recordings/         tiger.mp3 goes with tiger.png
         videos/                 short videos that questions.txt names
             rewards/  special effects/  bad effects/      optional
+        backups/                earlier versions of questions.txt
 """
 
 from __future__ import annotations
@@ -24,7 +25,9 @@ import difflib
 import os
 import shutil
 import tempfile
+import time
 from copy import deepcopy
+from datetime import datetime
 from pathlib import Path
 
 from .choices import Choice, decode, read_choices
@@ -40,6 +43,7 @@ IMAGES, SOUNDS, VIDEOS = "images", "sounds", "videos"
 RECORDINGS = "recordings"
 MAX_BYTES = 4 * 1024 * 1024
 MAX_PROBLEMS = 6
+BACKUPS, KEEP_BACKUPS, BACKUP_EVERY = "backups", 10, 600         # seconds
 
 # which folder -> its place, and other names that are understood
 _PLACES = {
@@ -80,12 +84,15 @@ def _same_name(name: str) -> str:
 
 
 class TextGame(GameFolder):
+    format = 2
+
     def __init__(self, path):
         super().__init__(path)
         self.text_file = text_file_in(self.path) or self.path / TEXT_FILE
         self._data: bytes | None = None
         self._doc = Document()
         self._unreadable = False
+        self._last_backup = float("-inf")
 
     @classmethod
     def make(cls, path: Path) -> "TextGame":
@@ -106,7 +113,10 @@ class TextGame(GameFolder):
             "Picture: cat.png\n"
             "* in the box\n"
             "- on the box\n"
-            "- under the box").split("\n")]
+            "- under the box\n"
+            "\n"
+            "Question: What is the capital of France?\n"
+            "Answer: Paris").split("\n")]
         game._write()
         return game
 
@@ -124,6 +134,8 @@ class TextGame(GameFolder):
             return self._doc
         self._unreadable = False
         if data != self._data:
+            if self._data:                 # somebody changed it in another program
+                self._backup()
             self._doc, self._data = parse(decode(data)), data
         return self._doc
 
@@ -132,9 +144,12 @@ class TextGame(GameFolder):
         self.document()
         return before != self._data
 
-    def _write(self) -> None:
+    def _write(self, big_change: bool = False) -> None:
         if self._unreadable:
             raise OSError(self._doc.problems[0])
+        self._allow_changes()
+        if big_change or time.monotonic() - self._last_backup > BACKUP_EVERY:
+            self._backup()
         text = write(self._doc)
         data = text.replace("\n", "\r\n").encode("utf-8-sig")       # for old versions of Notepad
         temp = self.path / ".questions.tmp"
@@ -147,6 +162,42 @@ class TextGame(GameFolder):
             old.line = new.line
             for a, b in zip(old.items, new.items):
                 a.line = b.line
+
+    # -- earlier versions
+    def backups(self) -> list[Path]:
+        """Earlier versions of questions.txt, the newest first."""
+        folder = self.path / BACKUPS
+        return sorted((p for p in folder.glob("questions *.txt")), reverse=True) if folder.is_dir() else []
+
+    def _backup(self) -> None:
+        """Keep the version that is about to be replaced."""
+        if not self._data:
+            return
+        self._last_backup = time.monotonic()
+        try:
+            before = self.backups()
+            if before and before[0].read_bytes() == self._data:
+                return
+            folder = self.path / BACKUPS
+            folder.mkdir(exist_ok=True)
+            now = f"{datetime.now():%Y-%m-%d %H.%M.%S.%f}"[:-3]
+            (folder / f"questions {now}.txt").write_bytes(self._data)
+            for old in before[KEEP_BACKUPS - 1:]:
+                old.unlink()
+        except OSError:
+            pass                           # the change itself matters more
+
+    def restore(self, backup: Path) -> None:
+        """Go back to an earlier version.  The present one becomes a backup too."""
+        self._allow_changes()
+        data = backup.read_bytes()
+        self.document()
+        self._backup()
+        temp = self.path / ".questions.tmp"
+        temp.write_bytes(data)
+        os.replace(temp, self.text_file)
+        self._data = None
+        self.document()
 
     def _still_there(self, *sources) -> None:
         """Never write over changes that somebody made in another program."""
@@ -280,6 +331,11 @@ class TextGame(GameFolder):
                 seen[key] = seen.get(key, 0) + 1
                 pictures.append(Picture(path, block.answer_of(item), sound, item.points, block.choices_of(item),
                                         key=key if seen[key] == 1 else f"{key}/{seen[key]}", source=item))
+            if not block.items:            # only text
+                key = f"{block.text}/"
+                seen[key] = seen.get(key, 0) + 1
+                pictures.append(Picture(None, block.answer, None, block.points, block.choices_of(None),
+                                        key=f"{key}{seen[key]}", source=block))
             for pic in pictures if block.other_answers else []:
                 if not pic.choices:
                     use_other_answers(pic, pictures)
@@ -287,6 +343,9 @@ class TextGame(GameFolder):
                                       sounds.get(_same_name(block.sound)) if block.sound else None,
                                       block.other_answers, block.category, block))
         return out
+
+    def _nothing_to_play(self) -> str:
+        return tr("Add at least one question before playing.")
 
     def question_dirs(self) -> list[Path]:
         return []
@@ -327,6 +386,11 @@ class TextGame(GameFolder):
                             names=", ".join(p.name for p in unused[:5]) + (" ..." if len(unused) > 5 else "")))
         return lines
 
+    def unused_recordings(self) -> list[Path]:
+        used = self._named_recordings() | {self.effect_recording(p) for k in KIND_FOLDER for p in self.effect_media(k)}
+        folder = self.folder(RECORDINGS)
+        return sorted(p for p in folder.rglob("*") if is_sound(p) and p not in used) if folder else []
+
     def unused_pictures(self) -> list[Path]:
         media = self._media()
         used = {media.get(_same_name(i.name)) for b in self.document().blocks for i in b.items}
@@ -363,25 +427,29 @@ class TextGame(GameFolder):
             block.items.append(item)
         return self._add_block(block)
 
-    def add_rows(self, rows) -> int:
-        """Questions from a word list or a spreadsheet, see word_rows.py.  Rows without a picture are left out.
+    def add_rows(self, rows, text_questions: bool = False) -> int:
+        """Questions from a word list or a spreadsheet, see word_rows.py.
+
+        A row without a picture becomes a question of its own that is only text, or is left out.
 
         Rows with the same question go together, also with a question that is here already.
         """
         from .picture_library import as_file
         doc, media, items = self.document(), self._media(), {}
         blocks = {(fold(b.text), fold(b.category)): b for b in reversed(doc.blocks)}
-        added = 0
+        added, before = 0, len(doc.blocks)
         with tempfile.TemporaryDirectory(prefix="gamemaker-") as temp:
             for row in rows:
                 if not row.entry:
+                    if text_questions and row.question:
+                        doc.blocks.append(Block(row.question, row.category, row.sentence, answer=row.answer,
+                                                choices=list(row.choices), points=row.points))
+                        added += 1
                     continue
                 key = (fold(row.question), fold(row.category))
                 block = blocks.get(key)
                 if block is None:
                     block = blocks[key] = Block(row.question, row.category, row.sentence)
-                    if not doc.blocks:
-                        block.notes, doc.notes = doc.notes, []
                     doc.blocks.append(block)
                 block.sentence = block.sentence or row.sentence
                 known = items.get(row.entry)
@@ -396,7 +464,9 @@ class TextGame(GameFolder):
                 block.items.append(item)
                 added += 1
         if added:
-            self._write()
+            if len(doc.blocks) > before == 0:
+                doc.blocks[0].notes, doc.notes = doc.notes, []
+            self._write(big_change=True)
         return added
 
     def _copy_picture(self, media: dict[str, Path], source: Path, answer: str, points: int) -> Item:
@@ -435,8 +505,8 @@ class TextGame(GameFolder):
 
     def edit_choices(self, picture: Picture, choices: list[Choice]) -> None:
         self._still_there(picture.source)
-        block = next(b for b in self._doc.blocks if picture.source in b.items)
-        if block.choices and not picture.source.choices:         # these were for all pictures of the question
+        block = next(b for b in self._doc.blocks if picture.source in (b, *b.items))
+        if picture.path and block.choices and not picture.source.choices:         # these were for all pictures of the question
             for item in block.items:
                 item.choices = item.choices or list(block.choices)
             block.choices = []
@@ -489,6 +559,8 @@ class TextGame(GameFolder):
                 item.sound = self._copy_recording(sound_for(f), Path(item.name).stem)
             items.append(item)
         if items:
+            if not q.source.items:         # it was only text
+                q.source.points = 0
             q.source.items += items
             self._write()
         return len(items)
@@ -498,6 +570,8 @@ class TextGame(GameFolder):
         answer = " ".join(answer.split())
         path = free_path(self.ensure_folder(QUESTIONS), safe_name(answer or "picture") + ".png")
         save(path)
+        if not q.source.items:
+            q.source.points = 0
         q.source.items.append(Item(path.name, answer, points))
         self._write()
 
@@ -510,7 +584,7 @@ class TextGame(GameFolder):
     def _only_used_by(self, pictures: list[Picture], q: QuestionFolder | None) -> list[Path]:
         mine = {p.source for p in pictures} | ({q.source} if q else set())
         used = {f for other in self.questions() for one in (other, *other.pictures) if one.source not in mine
-                for f in (one.sound, getattr(one, "path", None)) if f}
+                for f in (one.sound, one.path if one is not other else None) if f}
         files = [f for p in pictures for f in (p.path, p.sound)] + ([q.sound] if q else [])
         return [f for f in dict.fromkeys(files) if f and f not in used]
 
@@ -530,7 +604,7 @@ class TextGame(GameFolder):
             else:
                 doc.notes[:0] = q.source.notes
         doc.blocks.remove(q.source)
-        self._write()
+        self._write(big_change=True)
 
     def kind_of(self, file: Path) -> str | None:
         """'reward' for a file in one of the folders with rewards."""

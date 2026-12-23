@@ -454,6 +454,7 @@ class PlayScreen(QWidget):
         self.tile, self.hint_step = tile, 0
         self.question_label.setText(tile.question)
         self.picture.show_picture(tile.picture.path)
+        self._text_only(self.question_page, self.question_label, self.picture, tile)
         answer = tile.picture.solution
         most = MAX_OTHERS if tile.picture.from_others else MAX_SHOWN
         self._set_choices(pick_choices(tile.picture.choices, self.game.rng, most) if s.choices else [])
@@ -467,7 +468,7 @@ class PlayScreen(QWidget):
         self.question_sound.setVisible(tile.sound is not None)
         self.answer_sound.setVisible(tile.picture.sound is not None)
         self.answer_row.setVisible(not self.answer_label.isHidden() or not self.answer_sound.isHidden())
-        if s.recordings and tile.sound and not is_video(tile.picture.path):
+        if s.recordings and tile.sound and not (tile.picture.path and is_video(tile.picture.path)):
             self._play_recording(tile.sound)
         else:
             self._sound("open")
@@ -483,6 +484,13 @@ class PlayScreen(QWidget):
         self._show(self.question_page)
 
     # ------------------------------------------------------------ question
+    @staticmethod
+    def _text_only(page: QWidget, label: FitLabel, picture: PictureView, tile: Tile) -> None:
+        """Without a picture, the question gets its place."""
+        picture.setVisible(tile.picture.path is not None)
+        page.layout().setStretch(0, 2 if tile.picture.path else 11)
+        label.set_biggest(80 if tile.picture.path else 150)
+
     def _build_question(self) -> QWidget:
         page = QWidget()
         layout = QVBoxLayout(page)
@@ -913,6 +921,7 @@ class PlayScreen(QWidget):
         self.review_question.setText(self.tile.question)
         self.review_picture.set_muted(not self.sounds.enabled)
         self.review_picture.show_picture(self.tile.picture.path)
+        self._text_only(self.review_page, self.review_question, self.review_picture, self.tile)
         self.review_answer.setText(self._in_sentence(""))
         self.review_show.setEnabled(bool(self.tile.picture.solution))
         self.review_count.setText(tr("{n} of {total}", n=self.review_index + 1, total=len(missed)))
