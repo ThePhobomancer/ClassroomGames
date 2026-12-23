@@ -12,7 +12,7 @@ FROM_THE_SYSTEM = ("libstdc++.so", "libgcc_s.so", "libgbm.so", "libX11.so", "lib
 a = Analysis([str(ROOT / "run.py")], hiddenimports=["PySide6.QtSvg"], excludes=UNUSED,
              datas=[(str(ROOT / "samples"), "samples"), (str(ROOT / "gamemaker" / "fonts"), "gamemaker/fonts"),
                     (str(ROOT / "gamemaker" / "emojis"), "gamemaker/emojis"),
-                    (str(ROOT / "THIRD_PARTY.md"), ".")])
+                    (str(ROOT / "THIRD_PARTY.md"), "."), (str(ROOT / "LICENSE"), ".")])
 binaries = [b for b in a.binaries if not (sys.platform == "linux" and Path(b[0]).name.startswith(FROM_THE_SYSTEM))]
 EXE(PYZ(a.pure), a.scripts, binaries, a.datas, console=False,
     name="ClassroomGameMaker" + ("-Linux" if sys.platform == "linux" else ""))

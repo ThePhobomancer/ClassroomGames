@@ -1023,6 +1023,7 @@ class EditorScreen(QWidget):
     def _show_text_question(self, q, jeopardy: bool):
         pic = self._text_question()
         self.text_row.setVisible(pic is not None)
+        self.choices_box.setVisible(pic is None)
         clear(self.text_points)
         if not pic:
             return
@@ -1200,7 +1201,7 @@ class EditorScreen(QWidget):
         self.recording.stop()
         rest = []
         for f in files:       # recordings and choices go to the picture with the same name
-            owner = next((p for p in q.pictures if fold(p.path.stem) == fold(f.stem)), None)
+            owner = next((p for p in q.pictures if p.path and fold(p.path.stem) == fold(f.stem)), None)
             if is_sound(f) and (owner or f.stem.casefold() == "question"):
                 try:
                     self.game.record(q, owner, f)

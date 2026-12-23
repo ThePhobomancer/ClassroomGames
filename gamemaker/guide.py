@@ -11,8 +11,9 @@ from PySide6.QtWidgets import (QButtonGroup, QCheckBox, QDialog, QFileDialog, QG
                                QWidget)
 
 from .i18n import tr
-from .library import (BOARDS, IMAGE_EXTS, STYLES, VIDEO_EXTS, GameFolder, is_media, list_media, points_of,
+from .library import (BOARDS, IMAGE_EXTS, STYLES, VIDEO_EXTS, GameFolder, Library, is_media, list_media, points_of,
                       question_folders_in, use_style)
+from .library_dialog import RowsDialog, ask_sheet, ask_words, entry_pixmap
 from .widgets import button, file_filter, thumbnail
 
 STYLE_NAMES = {"quick": "Quick", "normal": "Normal", "party": "Party"}
@@ -76,13 +77,15 @@ class StyleChoice(QWidget):
 class NewGameGuide(QDialog):
     """Nothing is written before the last step.  Then fill() puts everything into the new game."""
 
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, library: Library | None = None):
         super().__init__(parent)
+        self.library = library
         self.setWindowTitle(tr("New game"))
         self.resize(640, 520)
         self.setAcceptDrops(True)
         self.play_now = False
-        self.questions: list[tuple[str, Path | None, list[Path]]] = []      # text, folder to copy, or pictures
+        # text, and a folder to copy, or pictures, or the window of a word list or spreadsheet
+        self.questions: list[tuple[str, Path | None, list[Path] | RowsDialog]] = []
 
         layout = QVBoxLayout(self)
         self.step_label = hint("")
@@ -142,7 +145,8 @@ class NewGameGuide(QDialog):
         layout = QVBoxLayout(page)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.addWidget(hint(tr("One folder of pictures is one question, and the folder name is the question. "
-                                 "Drag folders here, or add them with the buttons. You can add more later.")))
+                                 "Drag folders here, or add them with the buttons. A word list finds its pictures by itself. "
+                                 "You can add more later.")))
         self.jeopardy_hint = hint(tr(
             "In Jeopardy a folder is a category, and its pictures get 200 to 1000 points at random. "
             "You can choose the points later in the editor."))
@@ -152,6 +156,9 @@ class NewGameGuide(QDialog):
         row = QHBoxLayout()
         row.addWidget(button(tr("Add a folder…"), self._choose_folder))
         row.addWidget(button(tr("Type a question…"), self._type_question))
+        if self.library:
+            row.addWidget(button(tr("Paste a word list…"), lambda: self._add_rows(ask_words(self.library, self))))
+            row.addWidget(button(tr("Import a spreadsheet…"), lambda: self._add_rows(ask_sheet(self.library, self))))
         row.addStretch()
         self.remove_button = button(tr("Remove"), self._remove)
         row.addWidget(self.remove_button)
@@ -235,6 +242,18 @@ class NewGameGuide(QDialog):
         self.list.setCurrentRow(self.list.count() - 1)
         self._refresh()
 
+    def _add_rows(self, dialog: RowsDialog | None) -> None:
+        if not dialog:
+            return
+        rows = [r for r in dialog.result_rows if r.entry or dialog.text_questions]
+        names = list(dict.fromkeys(r.question for r in rows))
+        text = names[0] if len(names) == 1 else tr("Spreadsheet with {n} questions", n=len(names))
+        self.questions.append((text, None, dialog))
+        icon = QIcon(entry_pixmap(next((r.entry for r in rows if r.entry), None), 40))
+        self.list.addItem(QListWidgetItem(icon, f"{text}  ({len(rows)})"))
+        self.list.setCurrentRow(self.list.count() - 1)
+        self._refresh()
+
     def _choose_folder(self) -> None:
         path = QFileDialog.getExistingDirectory(self, tr("Choose a folder of pictures, or a folder that holds several"))
         if path:
@@ -281,6 +300,8 @@ class NewGameGuide(QDialog):
         for text, folder, pictures in self.questions:
             if folder:
                 game.import_question(folder)
+            elif isinstance(pictures, RowsDialog):
+                game.add_rows(pictures.result_rows, pictures.text_questions)
             else:
                 position = game.new_question(text)
                 game.add_pictures(game.questions()[position], pictures)

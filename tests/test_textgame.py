@@ -164,7 +164,7 @@ def test_play_on_the_screen(window, game):    # noqa: F811
 def test_new_game_starts_with_an_example(tmp_path):
     g = Library(tmp_path / "games", tmp_path / "c.json").create("New")
     assert g.path.joinpath("questions.txt").exists() and not g.questions() and g.problems() == [
-        "Add at least one question with a picture or video before playing."]
+        "Add at least one question before playing."]
     first = g.text_file.read_bytes()
     assert first.startswith(b"\xef\xbb\xbf# ") and b"\r\n" in first
     g.new_question("One?")

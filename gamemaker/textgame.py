@@ -145,6 +145,13 @@ class TextGame(GameFolder):
         return before != self._data
 
     def _write(self, big_change: bool = False) -> None:
+        try:
+            self._replace_file(big_change)
+        except OSError:
+            self._data = None              # forget the change, and read the file again
+            raise
+
+    def _replace_file(self, big_change: bool) -> None:
         if self._unreadable:
             raise OSError(self._doc.problems[0])
         self._allow_changes()

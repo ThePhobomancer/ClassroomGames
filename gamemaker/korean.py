@@ -67,9 +67,9 @@ KOREAN_TEXTS = {
     "Ready to play": "게임 준비 완료",
     "Name of the game": "게임 이름",
     "One folder of pictures is one question, and the folder name is the question. Drag folders here, "
-    "or add them with the buttons. You can add more later.":
+    "or add them with the buttons. A word list finds its pictures by itself. You can add more later.":
         "그림 폴더 하나가 질문 하나이고, 폴더 이름이 질문이 됩니다. 폴더를 여기로 끌어오거나 버튼으로 추가하세요. "
-        "나중에 더 추가할 수 있습니다.",
+        "낱말 목록은 그림을 스스로 찾습니다. 나중에 더 추가할 수 있습니다.",
     "In Jeopardy a folder is a category, and its pictures get 200 to 1000 points at random. "
     "You can choose the points later in the editor.":
         "제퍼디에서는 폴더 하나가 주제 하나이고, 그림은 무작위로 200점에서 1000점이 됩니다. 점수는 나중에 편집에서 정할 수 있습니다.",
@@ -514,8 +514,8 @@ KOREAN_TEXTS = {
         "{n}번째 줄",
     "there is no recording “{name}”.":
         "녹음 “{name}”이(가) 없습니다.",
-    "The questions of this game. The program does not read lines that start with #.\nYou can change this file here or in the program. An example:\n\nQuestion: What animal is this?\nSentence: It is ___.\ntiger.png = a tiger\nlion.png = a lion\n\nQuestion: Where is the cat?\nPicture: cat.png\n* in the box\n- on the box\n- under the box":
-        "이 게임의 질문입니다. #으로 시작하는 줄은 프로그램이 읽지 않습니다.\n이 파일은 여기에서나 프로그램에서 바꿀 수 있습니다. 예:\n\n질문: What animal is this?\n문장: It is ___.\ntiger.png = a tiger\nlion.png = a lion\n\n질문: Where is the cat?\n그림: cat.png\n* in the box\n- on the box\n- under the box",
+    "The questions of this game. The program does not read lines that start with #.\nYou can change this file here or in the program. An example:\n\nQuestion: What animal is this?\nSentence: It is ___.\ntiger.png = a tiger\nlion.png = a lion\n\nQuestion: Where is the cat?\nPicture: cat.png\n* in the box\n- on the box\n- under the box\n\nQuestion: What is the capital of France?\nAnswer: Paris":
+        "이 게임의 질문입니다. #으로 시작하는 줄은 프로그램이 읽지 않습니다.\n이 파일은 여기에서나 프로그램에서 바꿀 수 있습니다. 예:\n\n질문: What animal is this?\n문장: It is ___.\ntiger.png = a tiger\nlion.png = a lion\n\n질문: Where is the cat?\n그림: cat.png\n* in the box\n- on the box\n- under the box\n\n질문: What is the capital of France?\n정답: Paris",
     "the picture “{name}” cannot be shown. Save it as JPG or PNG.":
         "그림 “{name}”을(를) 보여 줄 수 없습니다. JPG나 PNG로 저장하세요.",
     "there is no picture “{name}”.":
@@ -558,4 +558,91 @@ KOREAN_TEXTS = {
         "질문 “{name}”을(를) 지울까요?",
     "All questions and answers are in this text file. You can change them there too.":
         "모든 질문과 답이 이 텍스트 파일에 있습니다. 거기에서도 바꿀 수 있습니다.",
+
+    # -- picture library, many questions at once, groups, check
+    "Check this game": "게임 점검",
+    "Search your games": "게임 찾기",
+    "Group": "묶음",
+    "All groups": "모든 묶음",
+    "Put in a group…": "묶음에 넣기…",
+    "Check this game…": "게임 점검…",
+    "Put in a group": "묶음에 넣기",
+    "Group, for example “Grade 3” or “Book 2”. Leave it empty for no group.":
+        "묶음 이름, 예: “3학년” 또는 “2권”. 묶음이 필요 없으면 비워 두세요.",
+    "Add many at once": "한꺼번에 추가",
+    "Picture library…": "그림 모음…",
+    "Without a group": "묶음 없음",
+    "Check": "점검",
+    "Paste a word list…": "낱말 목록 붙여넣기…",
+    "Import a spreadsheet…": "스프레드시트 가져오기…",
+    "Go back to an earlier version": "이전 버전으로 되돌리기",
+    "Answer": "답",
+    "This question has no picture, so the class only sees the text. For pictures or short videos, drag them here or click “Add pictures”.":
+        "이 질문에는 그림이 없어서 글만 나옵니다. 그림이나 짧은 동영상을 넣으려면 여기로 끌어오거나 “그림 추가”를 누르세요.",
+    "Some things to look at:": "확인할 것:",
+    "Nothing is missing.": "빠진 것이 없습니다.",
+    "Pictures and emojis for all your games": "모든 게임에 쓸 그림과 이모지",
+    "No game fits this search.": "찾는 게임이 없습니다.",
+    "Lists what is missing or not used in this game": "이 게임에서 빠졌거나 쓰지 않은 것을 보여 줍니다",
+    "From the library…": "그림 모음에서…",
+    "Ready to play: {content}.": "게임을 시작할 수 있습니다: {content}.",
+    "This game cannot be played yet.": "아직 게임을 시작할 수 없습니다.",
+    "Spreadsheet with {n} questions": "질문 {n}개가 있는 스프레드시트",
+    "{n} text question": "글 질문 {n}개",
+    "{n} text questions": "글 질문 {n}개",
+    "This game was made with a newer version of the program. Update the program to change it.":
+        "이 게임은 프로그램의 새 버전으로 만들었습니다. 바꾸려면 프로그램을 업데이트하세요.",
+    "This game was made with a newer version of the program. Some things may be missing here.":
+        "이 게임은 프로그램의 새 버전으로 만들었습니다. 여기에서는 일부가 빠질 수 있습니다.",
+    "To repair or to look at": "고치거나 확인할 것",
+    "Without an answer": "답이 없는 질문",
+    "Recordings that are not used": "쓰지 않는 녹음",
+    "Not ticked, so not in the game": "선택하지 않아서 게임에 나오지 않는 질문",
+    "{n} found, {m} without a picture": "찾은 그림 {n}개, 그림 없음 {m}개",
+    "Import a spreadsheet": "스프레드시트 가져오기",
+    "The first line of the spreadsheet has the names of the columns: Question, Answer, Choices, Picture, Category, Points, Sentence. You only need the ones you use. Without a Picture column, the answers find the pictures. Save it as .xlsx or .csv.":
+        "스프레드시트의 첫 줄에는 열의 이름을 씁니다: 질문, 정답, 보기, 그림, 분류, 점수, 문장. 필요한 열만 있으면 됩니다. 그림 열이 없으면 정답으로 그림을 찾습니다. .xlsx나 .csv로 저장하세요.",
+    "Choose a spreadsheet…": "스프레드시트 고르기…",
+    "Save an example…": "예제 저장…",
+    "Picture library": "그림 모음",
+    "Pictures for all your games. A game gets its own copy, so it also works on another computer, and after you remove the picture here.":
+        "모든 게임에 쓸 수 있는 그림입니다. 게임에는 그림이 복사되므로 다른 컴퓨터에서도, 여기에서 그림을 지운 뒤에도 게임이 됩니다.",
+    "Search, for example: tiger, fruit": "찾기, 예: 호랑이, 과일",
+    "Emojis": "이모지",
+    "Pictures in my games": "내 게임의 그림",
+    "Bring back {n} removed emojis": "지운 이모지 {n}개 되살리기",
+    "Choose another picture…": "다른 그림 고르기…",
+    "No picture": "그림 없음",
+    "Use the ones without a picture as text questions": "그림이 없는 것은 글 질문으로 쓰기",
+    "Add to the game": "게임에 추가",
+    "Use": "사용",
+    "Paste a word list": "낱말 목록 붙여넣기",
+    "Optional, for example: It is ___.": "선택 사항, 예: It is ___.",
+    "With “bus = I go by bus”, the first part finds the picture and the second part is the answer.":
+        "“bus = I go by bus”라고 쓰면 앞부분으로 그림을 찾고 뒷부분이 답이 됩니다.",
+    "Picture": "그림",
+    "Where it is from": "그림의 출처",
+    "No picture found": "그림을 찾지 못함",
+    "They become text questions.": "글 질문이 됩니다.",
+    "They are left out, unless you choose a picture for them.": "그림을 고르지 않으면 게임에 넣지 않습니다.",
+    "All files": "모든 파일",
+    "Pictures in this folder, and recordings with the same names, are in the library":
+        "이 폴더에 있는 그림과 같은 이름의 녹음이 그림 모음에 나옵니다",
+    "Words, one on each line": "낱말, 한 줄에 하나씩",
+    "Spreadsheets": "스프레드시트",
+    "This game was made with a newer version of the program. Update the program to open it.":
+        "이 게임은 프로그램의 새 버전으로 만들었습니다. 열려면 프로그램을 업데이트하세요.",
+    "Add at least one question before playing.": "시작하기 전에 질문을 하나 이상 추가하세요.",
+    "Save the spreadsheet as .xlsx or .csv first. In Google Sheets, choose File, Download.":
+        "먼저 스프레드시트를 .xlsx나 .csv로 저장하세요. Google 스프레드시트에서는 파일, 다운로드를 고르세요.",
+    "There is nothing in this spreadsheet.": "이 스프레드시트는 비어 있습니다.",
+    "The first line needs the names of the columns, such as: Question, Answer, Choices, Picture.":
+        "첫 줄에는 열의 이름이 필요합니다. 예: 질문, 정답, 보기, 그림.",
+    "There are no answers or pictures in this spreadsheet.": "이 스프레드시트에는 답이나 그림이 없습니다.",
+    "This spreadsheet could not be read. Save it again as .xlsx or .csv.":
+        "이 스프레드시트를 읽을 수 없습니다. .xlsx나 .csv로 다시 저장하세요.",
+    "This file is too large.": "파일이 너무 큽니다.",
+    "Your own picture": "내 그림",
+    "From one of your games": "내 게임의 그림",
+    "Emoji": "이모지",
 }

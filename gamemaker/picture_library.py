@@ -88,6 +88,8 @@ class PictureLibrary:
             try:
                 for q in game.questions():
                     for pic in q.pictures:
+                        if not pic.path:
+                            continue
                         name = pic.answer or pic.solution
                         size = pic.path.stat().st_size
                         if name and (plain(name), size) not in seen:      # the same one in another game
@@ -102,6 +104,8 @@ class PictureLibrary:
         """The picture for a word: an own one, then one from a game, then an emoji."""
         key = plain(word)
         found = self._index.get(key) or self._index.get(_singular(key)) or []
+        if key.isdecimal():                # "4" is an answer, and not the emoji of a key
+            found = [f for f in found if not f[2].emoji]
         return min(found, key=lambda f: f[:2])[2] if found else None
 
     def search(self, text: str) -> list[Entry]:

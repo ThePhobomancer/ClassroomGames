@@ -94,6 +94,58 @@ Picture: cat1.png
 
 The words can also be Korean: 질문, 문장, 그림, 정답, 분류, 점수, 녹음, 보기, 사용.
 
+### Questions without a picture
+
+A question without a picture shows only its text, in large letters. It can have an answer, multiple choice, or neither.
+Questions with and without pictures can be in the same game:
+
+```
+Question: What is the capital of France?
+* Paris
+- London
+- Rome
+
+Question: How many days are in a week?
+Answer: seven
+```
+
+![The question "What is the capital of France?" with four choices](docs/images/text-question.png)
+
+### Many questions at once
+
+In the editor click **Add many at once**, or use the same buttons in the guide for a new game. All of this works without
+internet.
+
+- **Paste a word list:** type one question, and paste your words, one on each line. The program looks for a picture for
+  each word. Double-click a line to choose another picture.
+- **Import a spreadsheet:** save it from Excel or Google Sheets as `.xlsx` or `.csv`. The first line has the names of the
+  columns: Question, Answer, Choices, Picture, Category, Points, Sentence. You only need the ones you use. Several
+  choices in one cell are separated by `;`. Picture is the name of a file beside the spreadsheet, or a word such as
+  `tiger`. Without that column, the answers find the pictures.
+
+![A word list on the left, and the pictures that were found for it on the right](docs/images/word-list.png)
+
+### Picture library
+
+**Picture library** on the list of games has the pictures that all your games can use: your own ones, the ones that are
+in your games already, and about 1,600 emojis with English and Korean names. Untick **Emojis** to hide them all, or
+choose some and click **Remove**. Removed emojis can be brought back. A game always gets its own copy of a picture, so it
+also works on another computer.
+
+Your own pictures are in the folder `Picture library`, beside your games. A recording with the same name goes along.
+
+![The picture library, with a search for fruit](docs/images/picture-library.png)
+
+### Before class
+
+- **Check** in the editor lists mistakes, questions without an answer, and files that are not used.
+- **Earlier versions:** the program keeps the last 10 versions of `questions.txt`, in the folder `backups` of the game.
+  Click **questions.txt** in the editor, then **Go back to an earlier version**.
+- **Groups:** choose **More**, then **Put in a group**, such as "Grade 3". The list of games can then show one group, and
+  has a search box.
+
+### Recordings, multiple choice and more
+
 Recordings are optional sound files (MP3, WAV, M4A, OGG). To make one with your microphone, click **+ Recording** under
 a picture and choose **Record now**. The recording of a reward or effect picture replaces its sound.
 
@@ -216,7 +268,8 @@ Keys: a letter or number opens that tile, `Space` shows the answer, `C` correct,
 ## For developers
 
 - `gamemaker/questions_file.py` reads and writes `questions.txt`, `textgame.py` has the folders around it, and
-  `library.py` reads the older games. `engine.py` has the rules; none of them needs a screen.
+  `library.py` reads the older games. `picture_library.py` finds pictures, `word_rows.py` reads word lists and
+  spreadsheets. `engine.py` has the rules; none of them needs a screen.
   `play.py` and `editor.py` are the screens.
 - Texts of the screens go through `tr()`; the Korean ones are in `korean.py`, and a test finds missing ones.
 - Tests: `pip install pytest pillow`, then `python -m pytest`.
@@ -226,5 +279,9 @@ Keys: a letter or number opens that tile, `Space` shows the answer, `C` correct,
   `__version__` and publish a release on GitHub with a new tag such as `v0.2.0`. The programs are added to it a few
   minutes later. For an older release without programs: **Actions**, **Build**, **Run workflow**, and type its tag.
 
-Work by others is listed in [THIRD_PARTY.md](THIRD_PARTY.md). The sample pictures are Fluent Emoji by Microsoft, MIT License. The Korean font is NanumGothic by
+## License
+
+Free to use, change and share under the [MIT License](LICENSE).
+
+Work by others is listed in [THIRD_PARTY.md](THIRD_PARTY.md). The sample pictures and the emojis are Fluent Emoji by Microsoft, MIT License. The Korean font is NanumGothic by
 Naver, SIL Open Font License; it is only used where the computer has no Korean font.

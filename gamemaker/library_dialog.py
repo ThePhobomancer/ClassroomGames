@@ -312,7 +312,7 @@ class RowsDialog(QDialog):
         for i, r in enumerate(self.rows):
             picture = QTableWidgetItem(QIcon(entry_pixmap(r.entry, 50)), "" if r.entry else "–")
             picture.setTextAlignment(Qt.AlignCenter)
-            answer = r.answer + (f"   ({len(r.choices)} " + tr("choices") + ")" if r.choices else "")
+            answer = r.answer + ("   " + tr("☰ {n} choices", n=len(r.choices)) if r.choices else "")
             where = f"{r.entry.name}  ({tr(WHERE[r.entry.where])})" if r.entry else tr("No picture found")
             for column, item in enumerate((picture, QTableWidgetItem(r.question), QTableWidgetItem(answer),
                                            QTableWidgetItem(where))):
@@ -368,7 +368,8 @@ def ask_words(library: Library, parent: QWidget, question: str = "", sentence: s
 def ask_sheet(library: Library, parent: QWidget) -> RowsDialog | None:
     box = QMessageBox(QMessageBox.Information, tr("Import a spreadsheet"), tr(
         "The first line of the spreadsheet has the names of the columns: Question, Answer, Choices, Picture, Category, "
-        "Points, Sentence. You only need the ones you use. Save it as .xlsx or .csv."), QMessageBox.Cancel, parent)
+        "Points, Sentence. You only need the ones you use. Without a Picture column, the answers find the pictures. Save it as "
+        ".xlsx or .csv."), QMessageBox.Cancel, parent)
     pick = box.addButton(tr("Choose a spreadsheet…"), QMessageBox.AcceptRole)
     example = box.addButton(tr("Save an example…"), QMessageBox.ActionRole)
     box.exec()

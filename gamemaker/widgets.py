@@ -148,7 +148,7 @@ class FitLabel(QWidget):
             p.drawRoundedRect(rect, r, r)
         if not self._text:
             return
-        pad = max(4, rect.height() * .08)
+        pad = max(4, min(rect.height(), rect.width()) * .08)
         inner = rect.adjusted(pad * 1.5, pad, -pad * 1.5, -pad)
         flags = Qt.AlignCenter | Qt.TextWordWrap
         p.setFont(fit_font(self._text, inner, flags, self.biggest))

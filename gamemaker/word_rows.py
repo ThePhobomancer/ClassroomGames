@@ -46,6 +46,7 @@ class Row:
     category: str = ""
     points: int = 0
     sentence: str = ""
+    text_only: bool = False          # the spreadsheet has a column for pictures, and nothing in it here
     entry: Entry | None = None
 
     @property
@@ -195,7 +196,8 @@ def rows_from_sheet(table: list[list[str]]) -> list[Row]:
             continue
         out.append(Row(one("question") or (last.question if last else ""), answer, one("picture"), choices,
                        one("category") or (last.category if last else ""), points_of(one("points")),
-                       one("sentence") or (last.sentence if last else "")))
+                       one("sentence") or (last.sentence if last else ""),
+                       "picture" in names and not one("picture")))
     if not out:
         raise SheetError(tr("There are no answers or pictures in this spreadsheet."))
     return out
@@ -217,7 +219,7 @@ def find_pictures(rows: list[Row], pictures: PictureLibrary, sheet: Path | None 
     except OSError:
         beside = {}
     for row in rows:
-        for word in dict.fromkeys(filter(None, (row.word, row.answer))):
+        for word in dict.fromkeys(filter(None, (row.word, row.answer))) if not row.text_only else ():
             name = Path(word.replace("\\", "/")).name
             file = beside.get(fold(name)) or beside.get(plain(word))
             stem = Path(name).stem if Path(name).suffix.lower() in (".png", ".jpg", ".jpeg", ".gif", ".webp") else name
