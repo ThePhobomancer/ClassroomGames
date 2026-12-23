@@ -2,7 +2,7 @@ import pytest
 from PySide6.QtWidgets import QFileDialog, QInputDialog
 
 from gamemaker.guide import NewGameGuide
-from gamemaker.library import STYLES, GameFolder, Settings, style_of, use_style
+from gamemaker.library import STYLES, GameFolder, Settings, style_of, use_style, open_game
 from gamemaker.app import MainWindow
 from gamemaker.library import Library
 
@@ -50,7 +50,7 @@ def test_guide_makes_a_game(app, tmp_path, pictures, monkeypatch):
     monkeypatch.setattr(NewGameGuide, "exec", use)
     window.home.create()
     screen = window.stack.currentWidget()
-    game = GameFolder(library.root / "Unit 4")
+    game = open_game(library.root / "Unit 4")
     assert screen.folder.path == game.path and screen is not window.home
     assert sorted((q.text, len(q.pictures)) for q in game.questions()) == [
         ("Category", 2), ("Is it a cat?", 1), ("What animal is this", 2), ("What food is this", 1)]
@@ -112,6 +112,6 @@ def test_every_file_window_opens(app, make_game, monkeypatch):
     monkeypatch.setattr(QFileDialog, "getOpenFileName", window)
     monkeypatch.setattr(QFileDialog, "getOpenFileNames", lambda *a: ([], window(*a)[0]))
     editor._pick_files()
-    editor._choose_sound(folder.path, "x")
+    editor._choose_sound(print)
     editor._choose_extra("background")
     assert ["*.mp4" in f for f in filters] == [True, False, False] and "*.mp3" in filters[1]

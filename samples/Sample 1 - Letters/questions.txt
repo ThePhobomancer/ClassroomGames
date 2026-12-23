@@ -1,0 +1,40 @@
+﻿# The questions of this game. The program does not read lines that start with #.
+# You can change this file here or in the program. An example:
+#
+# Question: What animal is this?
+# Sentence: It is ___.
+# tiger.png = a tiger
+# lion.png = a lion
+#
+# Question: Where is the cat?
+# Picture: cat.png
+# * in the box
+# - on the box
+# - under the box
+
+Question: How is the weather?
+It is cloudy.png = It is cloudy
+It is raining.png = It is raining
+It is snowing.png = It is snowing
+It is sunny.png = It is sunny
+It is windy.png = It is windy
+There is a storm.png = There is a storm
+
+Question: What animal is this?
+Sentence: It is ___.
+a cat.png = a cat
+a dog.png = a dog
+a fish.png = a fish
+a penguin.png = a penguin
+a rabbit.png = a rabbit
+a tiger.png = a tiger
+an elephant.png = an elephant
+
+Question: What food is this?
+Sentence: It is ___.
+a banana.png = a banana
+an apple.png = an apple
+an egg.png = an egg
+bread.png = bread
+cheese.png = cheese
+pizza.png = pizza

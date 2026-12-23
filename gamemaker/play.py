@@ -16,7 +16,7 @@ from .editor import ClassListDialog
 from .engine import Game, Outcome, StudentPicker, Tile
 from .i18n import team_name, tr
 from .library import (BOARDS, BOXES, DEFAULT_ICON, KOREAN, KOREAN_KEYS, SYLLABLES, GameFolder, Library, fill_sentence, hint_text,
-                      is_video, sound_for)
+                      is_video)
 from .sound import Sounds
 from .wheel import Wheel
 from .winner import Podium
@@ -694,7 +694,7 @@ class PlayScreen(QWidget):
     def _show_effect(self, outcome: Outcome) -> None:
         self.outcome = outcome
         effect = outcome.effect
-        recording = sound_for(effect.path)
+        recording = self.folder.effect_recording(effect.path)
         mystery = effect.action == "mystery"
         if recording:
             self._play_recording(recording)

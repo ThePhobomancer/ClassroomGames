@@ -163,7 +163,7 @@ def test_editor(app, game, monkeypatch, tmp_path):
     monkeypatch.setattr(QMessageBox, "question", lambda *a: QMessageBox.Yes)
     monkeypatch.setattr(QFile, "moveToTrash", lambda f: trash.append(Path(f).name) or True)
     (game.path / Q / "a tiger.png").rename(tmp_path / "gone.png")
-    editor._remove_picture(game.path / Q / "a tiger.png")
+    editor._remove_picture(pictures["a tiger"])
     assert trash == ["a tiger.png", "a tiger.txt"]
 
 

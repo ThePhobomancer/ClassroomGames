@@ -37,48 +37,82 @@ ordinary folder, so you can copy it to a USB stick or share it.
 
 ![The editor, with a category, its pictures, answers and points](docs/images/editor.png)
 
-Click **New game** and drag in your pictures, or make the folders yourself:
+Click **New game** and drag in your pictures. Each game is a folder with a text file for the questions, and one folder
+for each kind of file:
 
 ```
 Unit 4 Transport/
-    Questions/
-        How do you go to school/       the question, shown exactly like this
-            by bus.png                 the file name is the possible answer
-            by train.mp4
-        Are you a boy or a girl/
-    Rewards/            Coin 3.png     a number sets the points
-    Special Effects/    Steal 2.png    a word such as steal, swap, battle or double sets the effect
-    Bad Effects/        Bomb 3.png
-    questionicon/       default.png  A.png   optional pictures for the letters and numbers
-    mysterybox/         default.png  1.png   optional pictures for the three mystery boxes
-    soundeffect/        correct.mp3  wrong.mp3   optional sounds instead of the built-in ones
+    questions.txt           the questions and answers
+    images/
+        questions/          tiger.png  cat1.png
+        rewards/            Coin 3.png     a number sets the points
+        special effects/    Steal 2.png    a word such as steal, swap, battle or double sets the effect
+        bad effects/        Bomb 3.png
+        icons/              default.png  A.png   optional pictures for the letters and numbers
+        mystery boxes/      default.png  1.png   optional pictures for the three mystery boxes
+        background.jpg      optional
+    sounds/
+        effects/            correct.mp3  wrong.mp3   optional sounds instead of the built-in ones
+        recordings/         tiger.mp3      optional, goes with tiger.png
+    videos/                 by bus.mp4     short videos for the questions
 ```
 
-Recordings are optional sound files (MP3, WAV, M4A, OGG) beside the pictures: `by bus.mp3` goes with `by bus.png`,
-and `question.mp3` in a question folder is the question itself. A recording beside a reward or effect picture
-replaces its sound. To make one with your microphone, click **+ Recording** under a picture and choose **Record now**.
-
-**Multiple choice:** a text file with the name of a picture or video makes it a multiple choice question. For
-`tiger.png` that is `tiger.txt`, with one choice on each line and a `*` in front of the right one:
+`questions.txt` looks like this. The editor reads and writes it for you, and you can also open it in Notepad:
 
 ```
-a lion
-*a tiger
-a zebra
+Question: What animal is this?
+Sentence: It is ___.
+tiger.png = a tiger
+lion.png = a lion
+
+Question: Where is the cat?
+Picture: cat1.png
+* in the box
+- on the box
+- under the box
 ```
+
+- The first question has several pictures, each with its answer. Every new game picks from them at random.
+- The second one has one picture and multiple choice answers, with a `*` in front of the right one.
+- The same picture can be in several questions, and a question can have any letters and signs, also `?`.
+- When a line has a mistake, such as a picture name that does not exist, the editor shows its number. The other
+  questions can still be played.
+
+| Line | What it does |
+| --- | --- |
+| `Question: ...` | starts a question |
+| `tiger.png = a tiger` | a picture or video with its answer |
+| `Picture: tiger.png` | a picture without an answer, or with choices below it |
+| `* ...` and `- ...` | a right and a wrong choice. Before the first picture, they are for all pictures of the question |
+| `Sentence: It is ___.` | practice sentence; the answer goes into the gap |
+| `Sound: tiger.mp3` | a recording for the picture above it, or for the question when it comes before the pictures |
+| `Choices: other answers` | the answers of the other pictures become the choices |
+| `Category: Animals` | for Jeopardy: the column of the questions below it |
+| `Points: 200` | for Jeopardy: the points of the pictures below it |
+| `Use: no` | leaves the question out of the game |
+| `# ...` | a note for yourself |
+
+The words can also be Korean: 질문, 문장, 그림, 정답, 분류, 점수, 녹음, 보기, 사용.
+
+Recordings are optional sound files (MP3, WAV, M4A, OGG). To make one with your microphone, click **+ Recording** under
+a picture and choose **Record now**. The recording of a reward or effect picture replaces its sound.
+
+**Older games** keep their questions in the names of folders and files. They still work and can still be edited. To
+move one to the new folders, choose **More**, then **Make a copy with the new folders** on the list of games.
+
+**Multiple choice:** type the choices under **+ Choices** in the editor, or in `questions.txt`.
 
 The game mixes the choices, and shows up to six of them. Click a choice to see if it is right; you still press
 **Correct** or **Wrong**. **Show answer** marks the right one, and a hint takes a wrong one away. Without a `*`, the
-line that is the same as the file name of the picture is right. You can also click **+ Choices** under a picture in the
-editor and type them there.
+line that is the same as the answer of the picture is right.
 
 For a whole question at once, tick **Multiple choice, with the answers of the other pictures as choices** in the
-editor. Each picture then gets its own answer and up to three answers of other pictures, without any text files. This
+editor. Each picture then gets its own answer and up to three answers of other pictures. This
 goes well with a practice sentence: the choices are above it, and the right one goes into the gap.
 
 ![A tiger with four choices below it](docs/images/multiple-choice.png)
 
-In `questionicon`, the picture named `default` is the normal look of every tile, with the letter or number written
+In `images/icons`, the picture named `default` is the normal look of every tile, with the letter or number written
 on it. A picture named after a letter or number (`A.png`, `7.png`) replaces that one. An option on the Question
 Icons page writes the letter or number on those pictures too.
 
@@ -87,10 +121,10 @@ own pictures `ㄱ.png` or `가.png`. The keys of a Korean keyboard open the tile
 
 ![Boards with Korean letters and with Korean syllables](docs/images/korean.png)
 
-In `mysterybox`, the picture named `default` is used for all three closed boxes. `1.png`, `2.png` and `3.png` give
+In `images/mystery boxes`, the picture named `default` is used for all three closed boxes. `1.png`, `2.png` and `3.png` give
 each box its own picture.
 
-**Your own sound effects:** put sound files (MP3, WAV, M4A, OGG) in `soundeffect`, or add them on the **Sounds** page of
+**Your own sound effects:** put sound files (MP3, WAV, M4A, OGG) in `sounds/effects`, or add them on the **Sounds** page of
 the editor. The file name says when the sound plays:
 
 | File name | When it plays |
@@ -103,25 +137,31 @@ the editor. The file name says when the sound plays:
 | `win` | the winner screen at the end |
 
 A sound without a file stays the built-in one. With several files, such as `correct 1.mp3` and `correct 2.mp3`, the game
-picks one at random. A recording beside a reward or effect picture still goes before these sounds.
+picks one at random. The recording of a reward or effect picture still goes before these sounds.
 
 ![The Sounds page of the editor](docs/images/sounds.png)
 
-For **Jeopardy**, each folder is a category, with a folder for each number of points:
+For **Jeopardy**, each question is a column, unless you give several questions the same category. Each picture has points:
 
 ```
-    Questions/
-        What animal is this/
-            200/    tiger.png  pig.png  lion.png      one is picked at random
-            400/    penguin.png
+Category: Animals
+
+Question: What animal is this?
+Points: 200
+tiger.png = a tiger
+lion.png = a lion
+Points: 400
+penguin.png = a penguin
+
+Question: Is it a cat or a dog?
+Points: 600
+dog.png = a dog
 ```
 
-- Every new game picks pictures at random. When there are more folders than the board needs, it picks folders too.
+- Every new game picks pictures at random, here the tiger or the lion for 200 points. When there are more questions than
+  the board needs, it picks questions too.
 - Pictures: JPG, PNG, GIF, WEBP, BMP, SVG, TIFF. Animated GIF and WEBP files move.
 - Videos: MP4, MOV, WEBM, MKV, AVI, WMV, MPG. Click a video to pause it or play it again.
-- Windows does not allow `?` in folder names. To show one, type it in the question box in the editor. A folder
-  made on Linux with `?` in its name cannot be copied to Windows.
-- Answers and effects can also be changed in the editor, without renaming files.
 
 **Copied pictures** can be pasted into the editor with `Ctrl+V` or the **Paste picture** button.
 
@@ -175,7 +215,8 @@ Keys: a letter or number opens that tile, `Space` shows the answer, `C` correct,
 
 ## For developers
 
-- `gamemaker/library.py` reads game folders, `engine.py` has the rules; neither needs a screen.
+- `gamemaker/questions_file.py` reads and writes `questions.txt`, `textgame.py` has the folders around it, and
+  `library.py` reads the older games. `engine.py` has the rules; none of them needs a screen.
   `play.py` and `editor.py` are the screens.
 - Texts of the screens go through `tr()`; the Korean ones are in `korean.py`, and a test finds missing ones.
 - Tests: `pip install pytest pillow`, then `python -m pytest`.

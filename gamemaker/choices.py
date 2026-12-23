@@ -31,7 +31,7 @@ class Choice:
     right: bool = False
 
 
-def _decode(data: bytes) -> str:
+def decode(data: bytes) -> str:
     """Notepad has saved text in several ways over the years, on a Korean Windows also in its own Korean one."""
     if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
         return data.decode("utf-16", errors="replace")
@@ -86,7 +86,7 @@ def read_choices(file: Path | None, answer: str = "") -> list[Choice]:
         return []
     try:
         with open(file, "rb") as stream:
-            return parse_choices(_decode(stream.read(MAX_BYTES)), answer)
+            return parse_choices(decode(stream.read(MAX_BYTES)), answer)
     except OSError:
         return []
 

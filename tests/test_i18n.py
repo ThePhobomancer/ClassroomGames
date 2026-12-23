@@ -62,7 +62,7 @@ def test_folders_and_options_are_the_same_in_every_language(korean, tmp_path):
     lib = Library(tmp_path / "games", tmp_path / "config.json")
     lib.language = "ko"
     game = lib.create("동물")
-    assert (game.path / "Rewards").is_dir() and game.settings.theme == "Sky"
+    assert (game.path / "images/rewards").is_dir() and game.settings.theme == "Sky"
     assert Library(tmp_path / "games", tmp_path / "config.json").language == "en"      # not saved yet
     lib.save()
     assert Library(tmp_path / "games", tmp_path / "config.json").language == "ko"

@@ -46,7 +46,7 @@ def test_folder(make_game):
 
 
 def test_new_game_has_the_folder(tmp_path):
-    assert (Library(tmp_path / "games", tmp_path / "c.json").create("New").path / EFFECT_SOUNDS).is_dir()
+    assert (Library(tmp_path / "games", tmp_path / "c.json").create("New").path / "sounds/effects").is_dir()
 
 
 def test_game_plays_own_sounds(window, make_game, played):    # noqa: F811

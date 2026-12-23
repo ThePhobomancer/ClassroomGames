@@ -35,8 +35,8 @@ KOREAN_TEXTS = {
     "Move to recycle bin…": "휴지통으로 보내기…",
     "Choose the folder of a game": "게임 폴더 선택",
     "No question pictures yet": "아직 질문 그림이 없습니다",
-    "This folder has no question folders with pictures in it. Click Edit to add some.":
-        "이 폴더에는 그림이 든 질문 폴더가 없습니다. “편집”을 눌러 추가하세요.",
+    "This folder has no questions with pictures in it. Click Edit to add some.":
+        "이 폴더에는 그림이 있는 질문이 없습니다. “편집”을 눌러 추가하세요.",
     "Share a game": "게임 공유",
     "Shared game": "공유 게임",
     "Ready to share": "공유 준비 완료",
@@ -138,8 +138,8 @@ KOREAN_TEXTS = {
     "That did not work": "실행하지 못했습니다",
     "This file is damaged, or it is not a shared game.": "파일이 손상되었거나 공유 게임이 아닙니다.",
     "This file is too large to be a game.": "게임 파일로는 너무 큽니다.",
-    "There is no game in this file. A game needs a question folder with pictures.":
-        "이 파일에는 게임이 없습니다. 게임에는 그림이 든 질문 폴더가 필요합니다.",
+    "There is no game in this file. A game needs questions with pictures.":
+        "이 파일에는 게임이 없습니다. 게임에는 그림이 있는 질문이 필요합니다.",
     "game.json could not be read ({error}). Standard options are used.":
         "game.json을 읽을 수 없습니다 ({error}). 기본 설정을 사용합니다.",
     "Add at least one question with a picture or video before playing.":
@@ -215,8 +215,8 @@ KOREAN_TEXTS = {
     "{n} point": "{n}점",
     "{n} points": "{n}점",
     "points": "점수",
-    "The text under a picture is the possible answer, taken from the file name. Leave it empty to show no answer.":
-        "그림 아래의 글은 파일 이름에서 가져온 예시 답입니다. 비워 두면 답을 보여 주지 않습니다.",
+    "The text under a picture is the possible answer. A new picture gets its file name as the answer, and you can type another one. Leave it empty to show no answer.":
+        "그림 아래의 글은 예시 답입니다. 새 그림은 파일 이름이 답이 되고, 다른 답을 쓸 수도 있습니다. 비워 두면 답을 보여 주지 않습니다.",
     "No answer": "답 없음",
     "Answer for {name}": "{name}의 답",
     "Points for {name}": "{name}의 점수",
@@ -483,10 +483,10 @@ KOREAN_TEXTS = {
 
     # -- sound effects
     "Sounds": "효과음",
-    "Your own sounds instead of the built-in ones. In the folder “soundeffect”, the file name says "
+    "Your own sounds instead of the built-in ones. In the folder “{folder}”, the file name says "
     "when a sound plays, such as “correct.mp3”. Of “correct 1.mp3” and “correct 2.mp3”, the game picks "
     "one at random. A recording beside a reward or effect picture goes before these sounds.":
-        "기본 효과음 대신 쓸 소리입니다. “soundeffect” 폴더에 있는 파일의 이름이 소리가 나는 때를 정합니다. "
+        "기본 효과음 대신 쓸 소리입니다. “{folder}” 폴더에 있는 파일의 이름이 소리가 나는 때를 정합니다. "
         "예: “correct.mp3”. “correct 1.mp3”와 “correct 2.mp3”가 있으면 게임이 하나를 무작위로 고릅니다. "
         "보상이나 효과 그림에 녹음이 있으면 그 녹음이 먼저입니다.",
     "File name: {name}": "파일 이름: {name}",
@@ -504,4 +504,58 @@ KOREAN_TEXTS = {
     "Time is up": "시간 종료",
     "A student is picked": "학생을 뽑았을 때",
     "End of the game": "게임이 끝날 때",
+
+    # -- questions.txt
+    "questions.txt was changed in another program. The new questions are here now. Please make your change again.":
+        "questions.txt가 다른 프로그램에서 바뀌었습니다. 이제 새 질문이 보입니다. 바꾸려던 것을 다시 해 주세요.",
+    "Not used in questions.txt yet: {names}":
+        "questions.txt에서 아직 쓰지 않은 파일: {names}",
+    "Line {n}":
+        "{n}번째 줄",
+    "there is no recording “{name}”.":
+        "녹음 “{name}”이(가) 없습니다.",
+    "The questions of this game. The program does not read lines that start with #.\nYou can change this file here or in the program. An example:\n\nQuestion: What animal is this?\nSentence: It is ___.\ntiger.png = a tiger\nlion.png = a lion\n\nQuestion: Where is the cat?\nPicture: cat.png\n* in the box\n- on the box\n- under the box":
+        "이 게임의 질문입니다. #으로 시작하는 줄은 프로그램이 읽지 않습니다.\n이 파일은 여기에서나 프로그램에서 바꿀 수 있습니다. 예:\n\n질문: What animal is this?\n문장: It is ___.\ntiger.png = a tiger\nlion.png = a lion\n\n질문: Where is the cat?\n그림: cat.png\n* in the box\n- on the box\n- under the box",
+    "the picture “{name}” cannot be shown. Save it as JPG or PNG.":
+        "그림 “{name}”을(를) 보여 줄 수 없습니다. JPG나 PNG로 저장하세요.",
+    "there is no picture “{name}”.":
+        "그림 “{name}”이(가) 없습니다.",
+    "Some lines in questions.txt need a look. The other questions can be played.":
+        "questions.txt에 확인할 줄이 있습니다. 다른 질문은 게임에 나옵니다.",
+    "… and {n} more":
+        "… 외 {n}개",
+    "questions.txt could not be read: {error}":
+        "questions.txt를 읽을 수 없습니다: {error}",
+    "Did you mean “{name}”?":
+        "혹시 “{name}”인가요?",
+    "Start with a line such as “Question: What is this?”":
+        "먼저 “질문: What is this?”와 같은 줄을 쓰세요.",
+    "Write the question after “Question:”.":
+        "“질문:” 뒤에 질문을 쓰세요.",
+    "The choices need two lines or more, with a * in front of the right one.":
+        "보기는 두 줄 이상이어야 하고, 정답 앞에 *가 있어야 합니다.",
+    "Write the name of a picture file here.":
+        "여기에 그림 파일의 이름을 쓰세요.",
+    "Points must be a number, such as 200.":
+        "점수는 200과 같은 숫자여야 합니다.",
+    "“{word}” is not a word this file knows. Did you mean “{other}”?":
+        "“{word}”은(는) 이 파일에서 쓰는 말이 아닙니다. 혹시 “{other}”인가요?",
+    "“{line}” is not clear. Write a picture as “tiger.png = a tiger”, and start a choice with * or -.":
+        "“{line}”을(를) 이해할 수 없습니다. 그림은 “tiger.png = a tiger”처럼 쓰고, 보기는 *나 -로 시작하세요.",
+    "{name} (new)":
+        "{name} (새 형식)",
+    "“{name}” is now in your games. Its questions are in the file questions.txt, and its pictures, sounds and videos have a folder each. The old game has not changed.":
+        "“{name}”이(가) 내 게임에 추가되었습니다. 질문은 questions.txt 파일에 있고, 그림, 소리, 동영상은 각각의 폴더에 있습니다. 원래 게임은 그대로입니다.",
+    "Optional. Questions with the same category share a column.":
+        "선택 사항입니다. 분류가 같은 질문은 같은 열에 나옵니다.",
+    "Make a copy with the new folders…":
+        "새 폴더 형식으로 복사…",
+    "Take “{name}” out of this question? The picture stays in the folder.":
+        "“{name}”을(를) 이 질문에서 뺄까요? 그림은 폴더에 남습니다.",
+    "Open questions.txt":
+        "questions.txt 열기",
+    "Remove the question “{name}”?":
+        "질문 “{name}”을(를) 지울까요?",
+    "All questions and answers are in this text file. You can change them there too.":
+        "모든 질문과 답이 이 텍스트 파일에 있습니다. 거기에서도 바꿀 수 있습니다.",
 }

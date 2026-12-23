@@ -1,0 +1,83 @@
+﻿# The questions of this game. The program does not read lines that start with #.
+# You can change this file here or in the program. An example:
+#
+# Question: What animal is this?
+# Sentence: It is ___.
+# tiger.png = a tiger
+# lion.png = a lion
+#
+# Question: Where is the cat?
+# Picture: cat.png
+# * in the box
+# - on the box
+# - under the box
+
+Category: Transport
+Question: How do you go to school?
+Points: 200
+I go by bus.png = I go by bus
+I walk.png = I walk
+Points: 400
+I go by car.png = I go by car
+Points: 600
+I go by bike.png = I go by bike
+Points: 800
+I go by train.png = I go by train
+Points: 1000
+I go by taxi.png = I go by taxi
+
+Category: Weather
+Question: How is the weather?
+Points: 200
+It is sunny.png = It is sunny
+There is a storm.png = There is a storm
+Points: 400
+It is raining.png = It is raining
+Points: 600
+It is snowing.png = It is snowing
+Points: 800
+It is cloudy.png = It is cloudy
+Points: 1000
+It is windy.png = It is windy
+
+Category: Animals
+Question: What animal is this?
+Points: 200
+a cat.png = a cat
+a penguin.png = a penguin
+Points: 400
+a dog.png = a dog
+a fish.png = a fish
+Points: 600
+a rabbit.png = a rabbit
+Points: 800
+an elephant.png = an elephant
+Points: 1000
+a tiger.png = a tiger
+
+Category: Food
+Question: What food is this?
+Points: 200
+an apple.png = an apple
+pizza.png = pizza
+Points: 400
+a banana.png = a banana
+Points: 600
+bread.png = bread
+Points: 800
+cheese.png = cheese
+Points: 1000
+an egg.png = an egg
+
+Category: Sports
+Question: What sport is this?
+Points: 200
+football.gif = football
+Points: 400
+basketball.png = basketball
+Points: 600
+tennis.png = tennis
+Points: 800
+swimming.png = swimming
+Points: 1000
+table tennis.png = table tennis

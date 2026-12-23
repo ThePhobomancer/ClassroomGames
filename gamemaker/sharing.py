@@ -12,10 +12,12 @@ from pathlib import Path, PurePosixPath
 from .choices import CHOICE_EXT
 from .i18n import tr
 from .library import (IMAGE_EXTS, KIND_FOLDER, SETTINGS_FILE, SOUND_EXTS, VIDEO_EXTS, GameFolder, Library, Settings,
-                      fold, free_path, is_known_folder, safe_name)
+                      fold, free_path, is_known_folder, open_game, safe_name)
+from .textgame import TEXT_FILE, TextGame
 
 ALLOWED = IMAGE_EXTS | VIDEO_EXTS | SOUND_EXTS
 MEDIA = IMAGE_EXTS | VIDEO_EXTS
+TEXT_FILES = (TEXT_FILE, TEXT_FILE + ".txt")
 MAX_FILES, MAX_BYTES = 20_000, 4 * 1024 ** 3
 
 
@@ -45,7 +47,7 @@ def save_game(game: GameFolder, target: Path) -> None:
             pictures = _pictures(files)
             for p in files:
                 inside = p.relative_to(game.path)
-                if p.is_file() and _wanted(p, pictures) and p.resolve() != target.resolve() \
+                if p.is_file() and (_wanted(p, pictures) or p == game.text_file) and p.resolve() != target.resolve() \
                         and not any(part.startswith(".") for part in inside.parts):
                     z.write(p, f"{game.name}/{inside.as_posix()}")
         temp.replace(target)
@@ -97,7 +99,8 @@ def _unpack(library: Library, z: zipfile.ZipFile, name: str) -> GameFolder:
         parts = _parts(info.filename)
         if info.is_dir() or not parts or any(p.startswith((".", "__MACOSX")) for p in parts):
             continue
-        if _wanted(PurePosixPath(*parts), pictures) or parts[-1] == SETTINGS_FILE:
+        if _wanted(PurePosixPath(*parts), pictures) or parts[-1] == SETTINGS_FILE \
+                or (len(parts) < 3 and parts[-1].casefold() in TEXT_FILES):
             entries.append((parts, info))
     if len(entries) > MAX_FILES or sum(i.file_size for _, i in entries) > MAX_BYTES:
         raise ShareError(tr("This file is too large to be a game."))
@@ -121,15 +124,16 @@ def _unpack(library: Library, z: zipfile.ZipFile, name: str) -> GameFolder:
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with z.open(info) as src, open(target, "wb") as dst:
                     shutil.copyfileobj(src, dst)
-        game = GameFolder(temp)
-        game.settings = _renamed(settings, game, entries, names)
+        game = open_game(temp)
+        rename = _renamed_text_game if isinstance(game, TextGame) else _renamed
+        game.settings = rename(settings, game, entries, names)
         if not any(q.pictures for q in game.questions()):
-            raise ShareError(tr("There is no game in this file. A game needs a question folder with pictures."))
+            raise ShareError(tr("There is no game in this file. A game needs questions with pictures."))
         game.save()
         temp.chmod(0o755)               # mkdtemp makes it private
         final = free_path(library.root, safe_name(name))
         temp.rename(final)
-        return GameFolder(final)
+        return open_game(final)
     finally:
         shutil.rmtree(temp, ignore_errors=True)
 
@@ -158,5 +162,23 @@ def _renamed(settings: Settings, game: GameFolder, entries, names: _Names) -> Se
             if old_key in settings.answers:
                 answers["/".join(after)] = settings.answers[old_key]
     settings.questions, settings.answers, settings.effects = questions, answers, effects
+    settings.student_class = ""
+    return settings
+
+
+def _renamed_text_game(settings: Settings, game: TextGame, entries, names: _Names) -> Settings:
+    """Let questions.txt and the options point to the new names."""
+    files, effects = {}, {}
+    for parts, _ in entries:
+        new = names.path(parts)
+        kind = game.kind_of(game.path.joinpath(*new))
+        if kind and f"{kind}/{parts[-1]}" in settings.effects:
+            effects[f"{kind}/{new[-1]}"] = settings.effects[f"{kind}/{parts[-1]}"]
+        elif new != parts:
+            for i in range(1, len(parts)):
+                files["/".join(parts[i:])] = "/".join(new[i:])
+    if files:
+        game.rename_files(files)
+    settings.questions, settings.answers, settings.effects = {}, {}, effects
     settings.student_class = ""
     return settings

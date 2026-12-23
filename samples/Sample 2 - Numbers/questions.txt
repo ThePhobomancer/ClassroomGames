@@ -1,0 +1,27 @@
+﻿# The questions of this game. The program does not read lines that start with #.
+# You can change this file here or in the program. An example:
+#
+# Question: What animal is this?
+# Sentence: It is ___.
+# tiger.png = a tiger
+# lion.png = a lion
+#
+# Question: Where is the cat?
+# Picture: cat.png
+# * in the box
+# - on the box
+# - under the box
+
+Question: How do you go to Australia?
+by helicopter.png = by helicopter
+by plane.png = by plane
+by ship.png = by ship
+by train.png = by train
+
+Question: How do you go to school?
+I go by bike.png = I go by bike
+I go by bus.webm = I go by bus
+I go by car.png = I go by car
+I go by taxi.png = I go by taxi
+I go by train.png = I go by train
+I walk.png = I walk

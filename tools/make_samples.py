@@ -18,6 +18,10 @@ from PySide6.QtCore import QByteArray
 from PySide6.QtGui import QGuiApplication, QImage, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from gamemaker.library import GameFolder
+from gamemaker.textgame import convert
+
 OUT = Path(__file__).resolve().parent.parent / "samples"
 
 ANIMALS = {"a cat": "cat", "a dog": "dog", "a rabbit": "rabbit", "an elephant": "elephant", "a tiger": "tiger",
@@ -86,6 +90,25 @@ def animate(icons, work):
                     "-shortest", str(work / "I go by bus.webm")], check=True)
 
 
+CATEGORIES = {"What animal is this": "Animals", "What food is this": "Food", "How is the weather": "Weather",
+              "How do you go to school": "Transport", "What sport is this": "Sports"}
+
+
+def with_questions_file(path):
+    """The games are drawn with the older folders, and get the new ones here."""
+    old = path.with_name("old " + path.name)
+    path.rename(old)
+    game = convert(GameFolder(old), path)
+    shutil.rmtree(old)
+    for q in game.questions():
+        if game.settings.board == "jeopardy":
+            game.edit_question(q, "category", CATEGORIES[q.text])
+        game.edit_question(q, "text", q.text + "?")
+    for folder in path.rglob("*"):
+        if folder.is_dir() and not any(folder.iterdir()):
+            (folder / ".gitkeep").touch()       # git and the program file leave out empty folders
+
+
 def main():
     app = QGuiApplication([])
     icons = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
@@ -116,6 +139,8 @@ def main():
         school = OUT / "Sample 2 - Numbers/Questions/How do you go to school"
         (school / "I go by bus.png").unlink()
         shutil.copy(Path(tmp) / "I go by bus.webm", school)
+    for game in GAMES:
+        with_questions_file(OUT / game)
     (OUT / "PICTURE CREDITS.txt").write_text(
         "The pictures in the sample games are Fluent Emoji, (c) Microsoft Corporation, MIT License.\n"
         "https://github.com/microsoft/fluentui-emoji\n", encoding="utf-8")

@@ -57,6 +57,6 @@ def test_record_in_the_editor(app, make_game, monkeypatch, save):
         speak(dialog)
         return save
     monkeypatch.setattr(RecordDialog, "exec", use)
-    screen._record_sound(folder.path / "Questions/What is it", "cat")
+    screen._record_sound("cat", lambda f: folder.set_sound(folder.path / "Questions/What is it", "cat", f))
     sound = GameFolder(folder.path).questions()[0].pictures[0].sound
     assert (sound.name if sound else None) == ("cat.wav" if save else None)

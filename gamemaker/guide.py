@@ -280,6 +280,7 @@ class NewGameGuide(QDialog):
             game.add_sample_effects()
         for text, folder, pictures in self.questions:
             if folder:
-                game.import_question_folder(folder)
+                game.import_question(folder)
             else:
-                game.add_media(game.add_question(text), pictures)
+                position = game.new_question(text)
+                game.add_pictures(game.questions()[position], pictures)

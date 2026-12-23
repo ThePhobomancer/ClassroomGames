@@ -1,4 +1,30 @@
 {
   "board": "numbers",
-  "theme": "Purple night"
+  "tiles": 0,
+  "scramble": false,
+  "teams": [
+    "Team 1",
+    "Team 2"
+  ],
+  "chance_reward": 60,
+  "chance_special": 25,
+  "chance_bad": 15,
+  "max_points": 5,
+  "wrong_loses": true,
+  "timer": 10,
+  "theme": "Purple night",
+  "sound": true,
+  "icon_labels": false,
+  "box_labels": false,
+  "choices": true,
+  "hints": true,
+  "sentences": true,
+  "recordings": true,
+  "after_correct": "boxes",
+  "final_round": true,
+  "winner_screen": true,
+  "student_class": "",
+  "questions": {},
+  "answers": {},
+  "effects": {}
 }

@@ -195,7 +195,7 @@ def test_mystery_box_pictures(make_game):
 
 def test_new_games_have_folders_for_icons(tmp_path):
     path = Library(tmp_path / "games", tmp_path / "c.json").create("X").path
-    assert (path / "questionicon").is_dir() and (path / "mysterybox").is_dir()
+    assert (path / "images/icons").is_dir() and (path / "images/mystery boxes").is_dir()
 
 
 @pytest.mark.parametrize("answer, steps", [

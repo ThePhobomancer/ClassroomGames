@@ -15,7 +15,7 @@ from PySide6.QtWidgets import QApplication, QMainWindow, QMessageBox, QStackedWi
 from . import APP_NAME
 from .i18n import language, set_language, tr
 from .editor import EditorScreen, HomeScreen
-from .library import GameFolder, Library, samples_folder
+from .library import GameFolder, Library, open_game, samples_folder
 from .play import PlayScreen
 from .sound import Sounds
 
@@ -152,14 +152,14 @@ class MainWindow(QMainWindow):
         self._swap(self.home)
 
     def edit(self, game: GameFolder) -> None:
-        screen = EditorScreen(GameFolder(game.path), self.sounds)
+        screen = EditorScreen(open_game(game.path), self.sounds)
         screen.closed.connect(self.go_home)
         screen.play.connect(lambda g: self.play(g, back_to_editor=True))
         self._swap(screen)
 
     def play(self, game: GameFolder, back_to_editor: bool = False) -> None:
         was_full = self.isFullScreen()
-        screen = PlayScreen(GameFolder(game.path), self.sounds, self.library)
+        screen = PlayScreen(open_game(game.path), self.sounds, self.library)
 
         def leave():
             if self.isFullScreen() and not was_full:

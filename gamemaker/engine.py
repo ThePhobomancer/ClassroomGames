@@ -106,19 +106,24 @@ class Game:
     # -- board
     def _deal(self, folder: GameFolder) -> list[Tile]:
         """Choose folders and pictures at random, so that every new game is different."""
-        groups = [(q, list(q.pictures)) for q in folder.questions() if q.use and q.pictures]
-        for _, pictures in groups:
-            self.rng.shuffle(pictures)
+        questions = [q for q in folder.questions() if q.use and q.pictures]
         if self.jeopardy:
+            categories: dict[str, list[tuple[QuestionFolder, Picture]]] = {}
+            for q in questions:
+                categories.setdefault(q.heading, []).extend((q, p) for p in q.pictures)
+            groups = list(categories.items())
+            for _, cards in groups:
+                self.rng.shuffle(cards)
             if len(groups) > CATEGORIES:
                 groups = [groups[i] for i in sorted(self.rng.sample(range(len(groups)), CATEGORIES))]
-            self.categories = [q.text for q, _ in groups]
-            cells = [self._cells(pictures) for _, pictures in groups]
+            self.categories = [name for name, _ in groups]
+            cells = [self._cells(cards) for _, cards in groups]
             rows = sorted({points for c in cells for points in c})
-            return [self._tile(str(points), groups[c][0], cells[c][points], points, c, rows.index(points))
+            return [self._tile(str(points), *cells[c][points], points, c, rows.index(points))
                     for c in range(len(cells)) for points in sorted(cells[c])]
 
         # One picture from every folder, then a second one, and so on until the board is full.
+        groups = [(q, self.rng.sample(q.pictures, len(q.pictures))) for q in questions]
         self.rng.shuffle(groups)
         longest = max((len(p) for _, p in groups), default=0)
         cards = [(q, pics[i]) for i in range(longest) for q, pics in groups if i < len(pics)]
@@ -138,15 +143,15 @@ class Game:
     def _tile(label: str, question: QuestionFolder, picture: Picture, value=0, column=0, row=0) -> Tile:
         return Tile(label, question.text, picture, value, question.sentence, question.sound, column, row)
 
-    def _cells(self, pictures: list[Picture]) -> dict[int, Picture]:
-        """points -> picture for one category.  Pictures are in random order already,
+    def _cells(self, cards: list[tuple[QuestionFolder, Picture]]) -> dict[int, tuple[QuestionFolder, Picture]]:
+        """points -> question and picture for one category.  They are in random order already,
         so of several with the same points a random one is used."""
-        cells: dict[int, Picture] = {}
-        for pic in pictures:
-            if pic.points:
-                cells.setdefault(pic.points, pic)
-        # A category without any points folder can still be played.
-        return cells or dict(zip(JEOPARDY_POINTS, pictures))
+        cells: dict[int, tuple[QuestionFolder, Picture]] = {}
+        for card in cards:
+            if card[1].points:
+                cells.setdefault(card[1].points, card)
+        # A category without any points can still be played.
+        return cells or dict(zip(JEOPARDY_POINTS, cards))
 
     # -- continue later
     def state(self) -> dict:
@@ -154,11 +159,11 @@ class Game:
         return {"board": "jeopardy" if self.jeopardy else "other", "categories": self.categories,
                 "current": self.current, "teams": [asdict(t) for t in self.teams],
                 "missed": [self.tiles.index(t) for t in self.missed],
-                "tiles": [{"label": t.label, "picture": self.folder.key(t.picture.path), "value": t.value,
+                "tiles": [{"label": t.label, "picture": t.picture.key, "value": t.value,
                            "column": t.column, "row": t.row, "used": t.used} for t in self.tiles]}
 
     def _restore(self, saved: dict) -> None:
-        found = {self.folder.key(pic.path): (q, pic) for q in self.folder.questions() for pic in q.pictures}
+        found = {pic.key: (q, pic) for q in self.folder.questions() for pic in q.pictures}
         try:
             self.categories = [str(c) for c in saved["categories"]]
             self.teams = [Team(str(t["name"]), int(t["score"]), int(t["skip"])) for t in saved["teams"]]

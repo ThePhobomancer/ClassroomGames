@@ -1,6 +1,7 @@
 """Reading and writing games on disk.  No GUI code in here.
 
-A game is an ordinary folder:
+A game is an ordinary folder.  New games keep their questions in a text file, see textgame.py.
+Games made before version 0.3 use the names of folders and files, and still work:
 
     My Game/
         Questions/
@@ -411,9 +412,11 @@ class Picture:
     path: Path
     answer: str
     sound: Path | None = None
-    points: int = 0          # from the points folder it is in; 0 = not in one
+    points: int = 0          # 0 = none
     choices: list[Choice] = field(default_factory=list)
     from_others: bool = False    # the choices are the answers of the other pictures
+    key: str = ""                # what the app calls it in game.json and in unfinished games
+    source: object = None        # where it is in questions.txt
 
     @property
     def solution(self) -> str:
@@ -430,6 +433,12 @@ class QuestionFolder:
     sentence: str = ""       # such as "It is ___."
     sound: Path | None = None
     make_choices: bool = False   # from the answers of the other pictures
+    category: str = ""           # for Jeopardy; without one, the question is the category
+    source: object = None        # where it is in questions.txt
+
+    @property
+    def heading(self) -> str:
+        return self.category or self.text
 
 
 @dataclass
@@ -442,7 +451,9 @@ class Effect:
 
 
 class GameFolder:
-    """One game on disk."""
+    """One game on disk, with the names of folders and files as questions and answers."""
+
+    text_file: Path | None = None          # questions.txt, in a game that has one
 
     def __init__(self, path):
         self.path = Path(path)
@@ -501,6 +512,10 @@ class GameFolder:
                  if p.is_dir() and p.name.replace("_", " ").casefold() in _ALIASES[which]]
         return min(found, key=lambda p: (p.name != which, p.name)) if found else None
 
+    def folder_path(self, which: str) -> Path:
+        """Where the folder is, or will be."""
+        return self.folder(which) or self.path / which
+
     def ensure_folder(self, which: str) -> Path:
         folder = self.folder(which)
         if folder is None:
@@ -523,28 +538,8 @@ class GameFolder:
 
     # -- contents
     def questions(self) -> list[QuestionFolder]:
-        out = []
-        for d in self.question_dirs():
-            saved = self.settings.questions.get(d.name, {})
-            text = saved.get("text")
-            folders = [(0, d)] + sorted(
-                ((points_of(s.name), s) for s in d.iterdir() if s.is_dir() and points_of(s.name)),
-                key=lambda item: (item[0], item[1].name))
-            files = [(points, p) for points, f in folders for p in list_media(f)]
-            stems = [p.stem for _, p in files]
-            answers = [self.settings.answers.get(self.key(p), answer_text(p.stem, stems)) for _, p in files]
-            pictures = [Picture(p, answer, sound_for(p), points, read_choices(choices_for(p), answer))
-                        for (points, p), answer in zip(files, answers)]
-            make_choices = saved.get("choices") is True
-            for pic in pictures if make_choices else []:
-                if not choices_for(pic.path):
-                    pic.choices = choices_from(answers, pic.answer)
-                    pic.from_others = bool(pic.choices)
-            out.append(QuestionFolder(d, text if isinstance(text, str) and text else unicodedata.normalize("NFC", d.name),
-                                      saved.get("use") is not False, pictures,
-                                      saved["sentence"] if isinstance(saved.get("sentence"), str) else "",
-                                      sound_for(d, "question"), make_choices))
-        return out
+        return [read_question_folder(d, self.settings.questions.get(d.name, {}), self.settings.answers)
+                for d in self.question_dirs()]
 
     def key(self, picture: Path) -> str:
         """The name of a question picture in game.json: 'question/picture' or 'question/200/picture'."""
@@ -553,7 +548,7 @@ class GameFolder:
 
     def effects(self, kind: str) -> list[Effect]:
         out = []
-        for p in list_media(self.folder(KIND_FOLDER[kind])):
+        for p in self.effect_media(kind):
             effect = parse_effect(kind, p)
             saved = self.settings.effects.get(f"{kind}/{p.name}", {})
             allowed = {"reward": {"gain"}, "special": SPECIAL_ACTIONS, "bad": BAD_ACTIONS}[kind]
@@ -565,8 +560,21 @@ class GameFolder:
         return out
 
     def extra_image(self, stem: str) -> Path | None:
-        """background.* or cover.* in the game folder."""
-        return next((p for p in list_images(self.path) if p.stem.casefold() == stem), None)
+        """background.* or cover.*"""
+        return next((p for p in list_images(self.extra_folder()) if p.stem.casefold() == stem), None)
+
+    def extra_folder(self) -> Path:
+        return self.path
+
+    def effect_media(self, kind: str) -> list[Path]:
+        return list_media(self.folder(KIND_FOLDER[kind]))
+
+    def effect_recording(self, picture: Path | None) -> Path | None:
+        """The recording that goes with a reward or effect picture."""
+        return sound_for(picture)
+
+    def set_effect_recording(self, picture: Path, source: Path) -> None:
+        self.set_sound(picture.parent, picture.stem, source)
 
     def icons(self, which: str = ICONS) -> tuple[dict[str, Path], list[Path]]:
         """Pictures by letter, number or 'default', and those with a name that is not used."""
@@ -611,33 +619,115 @@ class GameFolder:
         empty = [q.text for q in questions if q.use and not q.pictures]
         if empty and len(empty) < len(questions):
             out.append(tr("No pictures yet in: {names}", names=", ".join(empty)))
-        unclear = [p.path.stem + CHOICE_EXT for q in questions if q.use for p in q.pictures
-                   if self.settings.choices and not any(c.right for c in p.choices) and choices_for(p.path)]
-        if unclear:
-            out.append(tr("Multiple choice needs two lines or more, with a * in front of the right one: {names}",
-                          names=", ".join(unclear[:5]) + (" ..." if len(unclear) > 5 else "")))
+        out += self._file_problems(questions)
         alone = [q.text for q in questions if q.use and q.make_choices and self.settings.choices and q.pictures
                  and not any(p.choices for p in q.pictures)]
         if alone:
             out.append(tr("Choices from the other pictures need at least two different answers: {names}",
                           names=", ".join(alone)))
         if self.settings.board == "jeopardy":
-            loose = [q.text for q in questions if q.use and any(p.points for p in q.pictures)
-                     and any(not p.points for p in q.pictures)]
+            groups: dict[str, list[Picture]] = {}
+            for q in questions:
+                if q.use and q.pictures:
+                    groups.setdefault(q.heading, []).extend(q.pictures)
+            loose = [name for name, pictures in groups.items()
+                     if any(p.points for p in pictures) and any(not p.points for p in pictures)]
             if loose:
                 out.append(tr("Some pictures have no points and are left out of the Jeopardy board: {names}",
                               names=", ".join(loose)))
-            if sum(q.use and bool(q.pictures) for q in questions) > 6:
+            if len(groups) > 6:
                 out.append(tr("A Jeopardy board has room for 6 categories. Untick the ones you do not need, "
                            "or the game picks 6 for you."))
-        skipped = [p.name for d in self.question_dirs() + [self.folder(w) for w in (REWARDS, SPECIAL, BAD)]
+        skipped = [p.name for d in self._picture_folders() + [self.folder(w) for w in (REWARDS, SPECIAL, BAD)]
                    if d for p in d.iterdir() if p.suffix.lower() in UNSUPPORTED_EXTS]
         if skipped:
             out.append(tr("These pictures cannot be shown. Save them as JPG or PNG: {names}",
                           names=", ".join(skipped[:5]) + (" ..." if len(skipped) > 5 else "")))
         return out
 
-    # -- changes
+    def _picture_folders(self) -> list[Path]:
+        return self.question_dirs()
+
+    def _file_problems(self, questions: list[QuestionFolder]) -> list[str]:
+        unclear = [p.path.stem + CHOICE_EXT for q in questions if q.use for p in q.pictures
+                   if self.settings.choices and not any(c.right for c in p.choices) and choices_for(p.path)]
+        if not unclear:
+            return []
+        return [tr("Multiple choice needs two lines or more, with a * in front of the right one: {names}",
+                   names=", ".join(unclear[:5]) + (" ..." if len(unclear) > 5 else ""))]
+
+    # -- changes that the editor makes.  A game with a questions.txt has its own version of all of these.
+    def new_question(self, text: str) -> int:
+        """Returns where the question is in questions()."""
+        return self._position(self.add_question(text))
+
+    def import_question(self, source: Path) -> int:
+        """A folder of pictures becomes a question."""
+        return self._position(self.import_question_folder(source))
+
+    def _position(self, folder: Path) -> int:
+        return self.question_dirs().index(folder)
+
+    def edit_question(self, q: QuestionFolder, name: str, value) -> None:
+        """name is 'text', 'sentence', 'use', 'category' or 'choices' (those of the other pictures)."""
+        self.settings.questions.setdefault(q.path.name, {})[name] = value
+        self.save()
+
+    def edit_answer(self, picture: Picture, text: str) -> None:
+        self.settings.answers[picture.key] = text
+        self.save()
+
+    def edit_choices(self, picture: Picture, choices: list[Choice]) -> None:
+        self.set_choices(picture.path, choices)
+
+    def choice_file(self, picture: Picture) -> Path | None:
+        return choices_for(picture.path)
+
+    def import_choices(self, picture: Picture, source: Path) -> None:
+        self.add_choice_file(picture.path, source)
+
+    def record(self, q: QuestionFolder, picture: Picture | None, source: Path) -> None:
+        """Use a sound file as the recording of a picture, or of the question itself."""
+        if picture:
+            self.set_sound(picture.path.parent, picture.path.stem, source)
+        else:
+            self.set_sound(q.path, "question", source)
+
+    def forget_recording(self, sound: Path) -> None:
+        """The file is in the recycle bin."""
+
+    def add_pictures(self, q: QuestionFolder, files, points: int = 0) -> int:
+        return self.add_media(self._points_folder(q, points), files)
+
+    def _points_folder(self, q: QuestionFolder, points: int) -> Path:
+        if not points:
+            return q.path
+        folder = next((p.path.parent for p in q.pictures if p.points == points), q.path / str(points))
+        folder.mkdir(exist_ok=True)
+        return folder
+
+    def paste_picture(self, q: QuestionFolder, points: int, answer: str, save) -> None:
+        """save(path) writes the picture."""
+        save(self.new_picture_path(self._points_folder(q, points), answer, True))
+        self.save()
+
+    def files_of(self, picture: Picture) -> list[Path]:
+        """What goes to the recycle bin with a picture: the recording and the choices, unless another one uses them."""
+        path = picture.path
+        if any(is_media(p) and p != path and fold(p.stem) == fold(path.stem) for p in path.parent.iterdir()):
+            return [path]
+        return [p for p in (path, sound_for(path), choices_for(path)) if p]
+
+    def files_of_question(self, q: QuestionFolder) -> list[Path]:
+        return [q.path]
+
+    def forget_picture(self, picture: Picture) -> None:
+        """Its files are in the recycle bin."""
+
+    def forget_question(self, q: QuestionFolder) -> None:
+        """Its files are in the recycle bin."""
+
+    # -- changes to the folders
     def add_question(self, text: str) -> Path:
         folder = free_path(self.ensure_folder(QUESTIONS), safe_name(text))
         folder.mkdir(parents=True)
@@ -709,9 +799,12 @@ class GameFolder:
 
     def add_sample_effects(self) -> None:
         """Copy the rewards, special effects and bad effects of the Jeopardy sample."""
-        sample = GameFolder(next(iter(sorted(samples_folder().glob("*Jeopardy"))), samples_folder()))
+        sample = open_game(next(iter(sorted(samples_folder().glob("*Jeopardy"))), samples_folder()))
         for which in (REWARDS, SPECIAL, BAD):
             self.add_media(self.ensure_folder(which), list_media(sample.folder(which)))
+
+    def add_effects(self, kind: str, files) -> int:
+        return self.add_media(self.ensure_folder(KIND_FOLDER[kind]), files)
 
     def new_picture_path(self, folder: Path, name: str, question: bool) -> Path:
         """Where to save a picture that has no file yet.  Keeps an answer with letters a file cannot have."""
@@ -735,13 +828,47 @@ class GameFolder:
     @staticmethod
     def set_sound(folder: Path, stem: str, source: Path) -> None:
         """Use a sound file as the recording with this name, instead of an earlier one."""
-        folder.mkdir(exist_ok=True)
+        folder.mkdir(parents=True, exist_ok=True)
         old, target = sound_for(folder, stem), folder / (stem + source.suffix.lower())
         if old and old.exists() and source.exists() and old.samefile(source):
             return
         shutil.copy2(source, target)
         if old and old.exists() and not old.samefile(target):
             old.unlink()
+
+
+def read_question_folder(d: Path, saved: dict, all_answers: dict) -> QuestionFolder:
+    """A folder of pictures, with its options and the answers that are not the same as the file names."""
+    text = saved.get("text")
+    folders = [(0, d)] + sorted(
+        ((points_of(s.name), s) for s in d.iterdir() if s.is_dir() and points_of(s.name)),
+        key=lambda item: (item[0], item[1].name))
+    files = [(points, p) for points, f in folders for p in list_media(f)]
+    stems = [p.stem for _, p in files]
+    pictures = []
+    for points, p in files:
+        key = p.relative_to(d.parent).as_posix()
+        answer = all_answers.get(key, answer_text(p.stem, stems))
+        pictures.append(Picture(p, answer, sound_for(p), points, read_choices(choices_for(p), answer), key=key))
+    make_choices = saved.get("choices") is True
+    for pic in pictures if make_choices else []:
+        if not choices_for(pic.path):
+            use_other_answers(pic, pictures)
+    return QuestionFolder(d, text if isinstance(text, str) and text else unicodedata.normalize("NFC", d.name),
+                          saved.get("use") is not False, pictures,
+                          saved["sentence"] if isinstance(saved.get("sentence"), str) else "",
+                          sound_for(d, "question"), make_choices)
+
+
+def use_other_answers(picture: Picture, pictures: list[Picture]) -> None:
+    picture.choices = choices_from([p.answer for p in pictures], picture.answer)
+    picture.from_others = bool(picture.choices)
+
+
+def open_game(path: Path) -> GameFolder:
+    """A game of either kind."""
+    from .textgame import TextGame, text_file_in
+    return TextGame(path) if text_file_in(Path(path)) else GameFolder(path)
 
 
 def parse_effect(kind: str, path: Path) -> Effect:
@@ -791,13 +918,11 @@ class Library:
         inside = [p for p in self.root.iterdir() if p.is_dir() and not p.name.startswith(".")] \
             if self.root.is_dir() else []
         paths = {p.resolve(): p for p in inside + [p for p in self.linked if p.is_dir()]}
-        return [GameFolder(p) for p in sorted(paths.values(), key=lambda p: natural_key(p.name))]
+        return [open_game(p) for p in sorted(paths.values(), key=lambda p: natural_key(p.name))]
 
     def create(self, name: str, board: str = "letters") -> GameFolder:
-        path = free_path(self.root, safe_name(name))
-        for which in (QUESTIONS, REWARDS, SPECIAL, BAD, ICONS, BOXES, EFFECT_SOUNDS):
-            (path / which).mkdir(parents=True)
-        game = GameFolder(path)
+        from .textgame import TextGame
+        game = TextGame.make(free_path(self.root, safe_name(name)))
         game.settings.board = board
         game.save()
         return game
@@ -805,14 +930,19 @@ class Library:
     def duplicate(self, game: GameFolder) -> GameFolder:
         target = free_path(self.root, tr("{name} copy", name=game.name))
         shutil.copytree(game.path, target, ignore=shutil.ignore_patterns(PROGRESS_FILE))
-        return GameFolder(target)
+        return open_game(target)
+
+    def convert(self, game: GameFolder) -> GameFolder:
+        """A copy of an older game, with its questions in a text file.  The old one stays as it is."""
+        from .textgame import convert
+        return convert(game, free_path(self.root, tr("{name} (new)", name=game.name)))
 
     def link(self, path: Path) -> GameFolder:
         path = Path(path)
         if path.parent.resolve() != self.root.resolve() and path not in self.linked:
             self.linked.append(path)
             self.save()
-        return GameFolder(path)
+        return open_game(path)
 
     def unlink(self, path: Path) -> None:
         self.linked = [p for p in self.linked if p != path]
