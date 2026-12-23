@@ -607,7 +607,7 @@ KOREAN_TEXTS = {
     "Picture library": "그림 모음",
     "Pictures for all your games. A game gets its own copy, so it also works on another computer, and after you remove the picture here.":
         "모든 게임에 쓸 수 있는 그림입니다. 게임에는 그림이 복사되므로 다른 컴퓨터에서도, 여기에서 그림을 지운 뒤에도 게임이 됩니다.",
-    "Search, for example: tiger, fruit": "찾기, 예: 호랑이, 과일",
+    "Search, for example: tiger, happy": "찾기, 예: 호랑이, 행복",
     "Emojis": "이모지",
     "Pictures in my games": "내 게임의 그림",
     "Bring back {n} removed emojis": "지운 이모지 {n}개 되살리기",
@@ -683,4 +683,12 @@ KOREAN_TEXTS = {
     "Move {name} back": "{name} 뒤로 옮기기",
     "Keep the questions in the order of the list":
         "질문을 목록 순서대로 유지하기",
+    "Animals": "동물",
+    "Feelings": "감정",
+    "Body parts": "몸",
+    "Shapes": "모양",
+    "Food": "음식",
+    "Things": "물건",
+    "All kinds": "모든 종류",
+    "Kind of picture": "그림 종류",
 }

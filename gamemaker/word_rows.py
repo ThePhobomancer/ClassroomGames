@@ -6,6 +6,7 @@ import csv
 import io
 import re
 import zipfile
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from xml.etree import ElementTree
@@ -218,6 +219,7 @@ def find_pictures(rows: list[Row], pictures: PictureLibrary, sheet: Path | None 
         beside = _files_beside(sheet) if sheet else {}
     except OSError:
         beside = {}
+    found: list[tuple[Row, str]] = []
     for row in rows:
         for word in dict.fromkeys(filter(None, (row.word, row.answer))) if not row.text_only else ():
             name = Path(word.replace("\\", "/")).name
@@ -225,7 +227,12 @@ def find_pictures(rows: list[Row], pictures: PictureLibrary, sheet: Path | None 
             stem = Path(name).stem if Path(name).suffix.lower() in (".png", ".jpg", ".jpeg", ".gif", ".webp") else name
             row.entry = Entry(file.stem, MINE, file) if file else pictures.find(stem)
             if row.entry:
+                found += [(row, stem)] if row.entry.group else []
                 break
+    # "orange" among colours is the colour, and among fruit the fruit
+    groups = Counter(row.entry.group for row, _ in found)
+    for row, word in found:
+        row.entry = pictures.find(word, groups.most_common(1)[0][0])
 
 
 EXAMPLE = (("Question", "Answer", "Choices", "Picture", "Category", "Points", "Sentence"),

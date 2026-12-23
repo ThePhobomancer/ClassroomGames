@@ -137,13 +137,15 @@ internet.
 ### Picture library
 
 **Picture library** on the list of games has the pictures that all your games can use: your own ones, the ones that are
-in your games already, and about 1,600 emojis with English and Korean names. Untick **Emojis** to hide them all, or
+in your games already, and about 300 emojis for the first words that children and language learners get. They
+have simple names in English and Korean, and come in seven kinds: animals, feelings, body parts, colours, shapes, food
+and things. Choose a kind beside the search box to see only those. Untick **Emojis** to hide them all, or
 choose some and click **Remove**. Removed emojis can be brought back. A game always gets its own copy of a picture, so it
 also works on another computer.
 
 Your own pictures are in the folder `Picture library`, beside your games. A recording with the same name goes along.
 
-![The picture library, with a search for fruit](docs/images/picture-library.png)
+![The picture library, showing the food](docs/images/picture-library.png)
 
 ### The order of the questions
 

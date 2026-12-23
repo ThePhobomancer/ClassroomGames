@@ -11,7 +11,7 @@ from gamemaker.engine import Game
 from gamemaker.guide import NewGameGuide
 from gamemaker.library import Library, open_game
 from gamemaker.library_dialog import LibraryDialog, RowsDialog, sheet_dialog
-from gamemaker.picture_library import PictureLibrary, as_file, plain
+from gamemaker.picture_library import GROUPS, PictureLibrary, as_file, plain
 from gamemaker.questions_file import parse, write
 from gamemaker.sharing import ShareError, open_shared, save_game
 from gamemaker.textgame import KEEP_BACKUPS
@@ -48,11 +48,11 @@ def test_finding(library, pictures):
         return e and (e.name, e.where)
     assert found("the ZEBRAS") == ("Zebra", "mine") and pictures.find("zebra").sound
     assert found("tiger") == ("a tiger", "games")
-    assert [found(w)[0] for w in ("apple", "Bananas", "to swim", "buses", "고양이", "사과")] == [
-        "red apple", "banana", "person swimming", "bus", "cat", "red apple"]
+    assert [found(w)[0] for w in ("apple", "Bananas", "Happy", "buses", "고양이", "빨강")] == [
+        "apple", "banana", "happy", "bus", "cat", "red"]
     assert found("Xylograph") is None and found("") is None
     assert [e.name for e in pictures.search("zeb")][:2] == ["Zebra", "zebra"]
-    assert "banana" in [e.name for e in pictures.search("fruit")] and not pictures.search("qqqq")
+    assert "banana" in [e.name for e in pictures.search("food")] and not pictures.search("qqqq")
     assert plain("The Ice-Cream!") == "ice cream"
     pictures.show(emojis=False, games=False)
     assert [e.name for e in pictures.entries] == ["Zebra"] and found("tiger") is None
@@ -72,9 +72,23 @@ def test_removed_emojis_stay_away_until_they_come_back(library, pictures):
 def test_every_emoji_can_be_drawn(app, pictures):
     from gamemaker.picture_library import emoji_image
     emojis = [e for e in pictures.entries if e.emoji]
-    assert len(emojis) > 1500
+    assert len(emojis) > 250 and {e.group for e in emojis} == set(GROUPS)
     empty = [e.emoji for e in emojis if not any(emoji_image(e, 16).constBits())]
     assert not empty
+
+
+def test_kinds_of_emojis(app, library, pictures):
+    d = LibraryDialog(pictures)
+    d.group.setCurrentIndex(d.group.findData("shapes"))
+    assert "circle" in [e.name for e in d.model.entries] and {e.group for e in d.model.entries} == {"shapes"}
+    d.search.setText("tiger")
+    assert not d.model.entries
+    for names in ("red orange blue", "apple orange pear", "pig chicken cow", "pizza chicken rice"):     # two meanings
+        rows = rows_from_words(names.replace(" ", "\n"), "Q")
+        find_pictures(rows, pictures)
+        assert len({r.entry.group for r in rows}) == 1
+    library.removed_emojis = {"an-emoji-of-an-earlier-version"}
+    assert pictures.removed() == 0
 
 
 def test_game_has_its_own_copy(app, library, pictures, tmp_path):

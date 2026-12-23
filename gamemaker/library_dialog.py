@@ -6,13 +6,13 @@ from pathlib import Path
 
 from PySide6.QtCore import QAbstractListModel, QFile, QModelIndex, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QIcon, QPixmap
-from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QCheckBox, QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout,
                                QHeaderView, QLabel, QLineEdit, QListView, QMessageBox, QPlainTextEdit, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
 from .i18n import tr
 from .library import IMAGE_EXTS, VIDEO_EXTS, Library
-from .picture_library import EMOJIS, GAMES, MINE, Entry, PictureLibrary, emoji_image
+from .picture_library import EMOJIS, GAMES, GROUPS, MINE, Entry, PictureLibrary, emoji_image
 from .widgets import button, file_filter, thumbnail
 from .word_rows import (SHEET_EXTS, Row, SheetError, find_pictures, read_sheet, rows_from_sheet, rows_from_words,
                         write_example)
@@ -74,9 +74,16 @@ class LibraryDialog(QDialog):
         layout.addWidget(hint)
         top = QHBoxLayout()
         self.search = QLineEdit(search)
-        self.search.setPlaceholderText(tr("Search, for example: tiger, fruit"))
+        self.search.setPlaceholderText(tr("Search, for example: tiger, happy"))
         self.search.setClearButtonEnabled(True)
         top.addWidget(self.search, 1)
+        self.group = QComboBox()
+        self.group.setAccessibleName(tr("Kind of picture"))
+        self.group.addItem(tr("All kinds"), "")
+        for group, name in GROUPS.items():
+            self.group.addItem(tr(name), group)
+        self.group.currentIndexChanged.connect(lambda _: self.refresh())
+        top.addWidget(self.group)
         self.emojis = QCheckBox(tr("Emojis"), checked=pictures.library.use_emojis)
         self.games = QCheckBox(tr("Pictures in my games"), checked=pictures.library.use_games)
         for box in (self.emojis, self.games):
@@ -93,6 +100,7 @@ class LibraryDialog(QDialog):
         self.view.setIconSize(QSize(72, 72))
         self.view.setGridSize(QSize(124, 116))
         self.view.setWordWrap(True)
+        self.view.setTextElideMode(Qt.ElideNone)
         self.view.setSelectionMode(QAbstractItemView.SingleSelection if choose == "one"
                                    else QAbstractItemView.ExtendedSelection)
         self.view.setAccessibleName(tr("Pictures"))
@@ -130,8 +138,8 @@ class LibraryDialog(QDialog):
         return [self.model.entries[i.row()] for i in sorted(self.view.selectedIndexes(), key=lambda i: i.row())]
 
     def refresh(self) -> None:
-        self.model.show(self.pictures.search(self.search.text()))
-        n = len(self.pictures.library.removed_emojis)
+        self.model.show(self.pictures.search(self.search.text(), self.group.currentData()))
+        n = self.pictures.removed()
         self.restore_button.setText(tr("Bring back {n} removed emojis", n=n))
         self.restore_button.setVisible(n > 0)
         if self.use_button and self.search.text() and self.model.entries:

@@ -19,6 +19,8 @@ from .library import Library, answer_text, fold, free_path, is_media, is_sound, 
 EMOJI_FILE = Path(__file__).resolve().parent / "emojis" / "emojis.json.gz"
 EMOJI_SIZE = 512
 MINE, GAMES, EMOJIS = "mine", "games", "emojis"
+GROUPS = {"animals": "Animals", "feelings": "Feelings", "body parts": "Body parts", "colours": "Colours",
+          "shapes": "Shapes", "food": "Food", "simple objects": "Things"}
 
 
 @dataclass(eq=False)
@@ -29,7 +31,7 @@ class Entry:
     sound: Path | None = None
     emoji: str = ""                  # its name in the emoji file
     svg: str = ""
-    size: int = 32
+    group: str = ""                  # of an emoji, see GROUPS
     names: list[str] = field(default_factory=list)      # from the best one to the loosest
     tags: list[str] = field(default_factory=list)       # only for searching
 
@@ -55,8 +57,9 @@ def _all_emojis() -> tuple[Entry, ...]:
         data = json.loads(gzip.decompress(EMOJI_FILE.read_bytes()))
     except (OSError, ValueError, EOFError):
         return ()
-    return tuple(Entry(e["name"], EMOJIS, emoji=e["id"], svg=e["svg"], size=e.get("size", 32),
-                       names=[e["name"], *filter(None, [e["ko"]]), *e["also"], *e["loose"]], tags=e["tags"]) for e in data)
+    return tuple(Entry(e["name"], EMOJIS, emoji=e["id"], svg=e["svg"], group=e["group"],
+                       names=[e["name"], e["ko"], *e["also"]],
+                       tags=e["tags"]) for e in data)
 
 
 class PictureLibrary:
@@ -100,21 +103,25 @@ class PictureLibrary:
         return out
 
     # -- finding
-    def find(self, word: str) -> Entry | None:
-        """The picture for a word: an own one, then one from a game, then an emoji."""
+    def find(self, word: str, group: str = "") -> Entry | None:
+        """The picture for a word: an own one, then one from a game, then an emoji.
+
+        "orange" is a fruit and a colour: of emojis that fit as well, the one in the group is taken.
+        """
         key = plain(word)
         found = self._index.get(key) or self._index.get(_singular(key)) or []
         if key.isdecimal():                # "4" is an answer, and not the emoji of a key
             found = [f for f in found if not f[2].emoji]
-        return min(found, key=lambda f: f[:2])[2] if found else None
+        return min(found, key=lambda f: (f[0], f[2].group != group, f[1]))[2] if found else None
 
-    def search(self, text: str) -> list[Entry]:
+    def search(self, text: str, group: str = "") -> list[Entry]:
         """For browsing.  The best ones come first, and every part of the text must be somewhere."""
         key = plain(text)
+        entries = [e for e in self.entries if not group or e.group == group]
         if not key:
-            return self.entries
+            return entries
         out = []
-        for i, e in enumerate(self.entries):
+        for i, e in enumerate(entries):
             names, tags = [plain(n) for n in e.names], [plain(t) for t in e.tags]
             if key in names or _singular(key) in names:
                 rank = 0
@@ -151,6 +158,10 @@ class PictureLibrary:
         self.refresh()
         return count
 
+    def removed(self) -> int:
+        """How many emojis can come back."""
+        return sum(e.emoji in self.library.removed_emojis for e in _all_emojis())
+
     def remove_emojis(self, entries: list[Entry]) -> None:
         self.library.removed_emojis |= {e.emoji for e in entries if e.emoji}
         self.library.save()
@@ -172,7 +183,7 @@ def emoji_image(entry: Entry, size: int = EMOJI_SIZE):
     from PySide6.QtGui import QImage, QPainter
     from PySide6.QtSvg import QSvgRenderer
     svg = f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" ' \
-          f'viewBox="0 0 {entry.size} 32">{entry.svg}</svg>'
+          f'viewBox="0 0 32 32">{entry.svg}</svg>'
     image = QImage(size, size, QImage.Format_ARGB32)
     image.fill(Qt.transparent)
     painter = QPainter(image)
