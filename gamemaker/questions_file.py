@@ -124,8 +124,10 @@ def parse(text: str) -> Document:
             for one in block.items or [block]:
                 one.points = one.points or points
 
+    gap = False            # an empty line just before
     for number, raw in enumerate(text.replace("\0", "").splitlines(), 1):
         line = " ".join(raw.split())
+        after_gap, gap = gap, not line
         if not line:
             continue
         if line.startswith("#"):
@@ -146,7 +148,7 @@ def parse(text: str) -> Document:
                 problem(number, tr("Write the question after “Question:”."))
             continue
         if word == "category":
-            if block and (block.items or block.choices):      # a heading for the next questions
+            if block and (after_gap or block.items or block.choices or block.answer):    # a heading for the next questions
                 finish()
                 block, item, points, points_used = None, None, 0, True
             category = value

@@ -112,8 +112,11 @@ class Game:
             for q in questions:
                 categories.setdefault(q.heading, []).extend((q, p) for p in q.pictures)
             groups = list(categories.items())
-            for _, cards in groups:
-                self.rng.shuffle(cards)
+            if self.settings.fixed_order:
+                groups = groups[:CATEGORIES]
+            else:
+                for _, cards in groups:
+                    self.rng.shuffle(cards)
             if len(groups) > CATEGORIES:
                 groups = [groups[i] for i in sorted(self.rng.sample(range(len(groups)), CATEGORIES))]
             self.categories = [name for name, _ in groups]
@@ -122,22 +125,27 @@ class Game:
             return [self._tile(str(points), *cells[c][points], points, c, rows.index(points))
                     for c in range(len(cells)) for points in sorted(cells[c])]
 
-        # One picture from every folder, then a second one, and so on until the board is full.
-        groups = [(q, self.rng.sample(q.pictures, len(q.pictures))) for q in questions]
-        self.rng.shuffle(groups)
-        longest = max((len(p) for _, p in groups), default=0)
-        cards = [(q, pics[i]) for i in range(longest) for q, pics in groups if i < len(pics)]
+        if self.settings.fixed_order:
+            cards = [(q, pic) for q in questions for pic in q.pictures]
+        else:
+            # One picture from every folder, then a second one, and so on until the board is full.
+            groups = [(q, self.rng.sample(q.pictures, len(q.pictures))) for q in questions]
+            self.rng.shuffle(groups)
+            longest = max((len(p) for _, p in groups), default=0)
+            cards = [(q, pics[i]) for i in range(longest) for q, pics in groups if i < len(pics)]
         if not cards:
             return []
         letters = ALPHABETS.get(self.settings.board, "")
         limit = len(letters) if letters else MAX_NUMBERS
         count = min(self.settings.tiles or min(len(cards), limit if letters else AUTO_NUMBERS), limit)
         cards = [cards[i % len(cards)] for i in range(count)]
-        self.rng.shuffle(cards)
+        if not self.settings.fixed_order:
+            self.rng.shuffle(cards)
         labels = list(letters[:count]) if letters else [str(i + 1) for i in range(count)]
-        if self.settings.scramble:
-            self.rng.shuffle(labels)
-        return [self._tile(label, q, pic) for label, (q, pic) in zip(labels, cards)]
+        tiles = [self._tile(label, q, pic) for label, (q, pic) in zip(labels, cards)]
+        if self.settings.scramble:         # in a fixed order, A still has the first question
+            self.rng.shuffle(tiles)
+        return tiles
 
     @staticmethod
     def _tile(label: str, question: QuestionFolder, picture: Picture, value=0, column=0, row=0) -> Tile:
@@ -275,7 +283,8 @@ class Game:
         if not choices:
             return None
         top = max(pic.points for _, pic in choices)
-        question, picture = self.rng.choice([c for c in choices if c[1].points == top])
+        best = [c for c in choices if c[1].points == top]
+        question, picture = best[0] if self.settings.fixed_order else self.rng.choice(best)
         return self._tile(tr("Final"), question, picture)
 
     def most_bet(self, team: int) -> int:

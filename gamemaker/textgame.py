@@ -17,6 +17,8 @@
         videos/                 short videos that questions.txt names
             rewards/  special effects/  bad effects/      optional
         backups/                earlier versions of questions.txt
+
+All of these can have folders inside them, such as images/questions/animals/ or sounds/recordings/animals/.
 """
 
 from __future__ import annotations
@@ -33,8 +35,8 @@ from pathlib import Path
 from .choices import Choice, decode, read_choices
 from .i18n import tr
 from .library import (BAD, BOXES, EFFECT_SOUNDS, ICONS, KIND_FOLDER, QUESTIONS, REWARDS, SPECIAL,
-                      UNSUPPORTED_EXTS, GameFolder, Picture, QuestionFolder, answer_text, choices_for, fold, free_path,
-                      is_image, is_media, is_sound, is_video, list_media, natural_key,
+                      UNSUPPORTED_EXTS, SOUND_EVENTS, GameFolder, Picture, QuestionFolder, answer_text, choices_for, files_in, fold, free_path,
+                      is_image, is_media, is_sound, is_video, natural_key,
                       read_question_folder, safe_name, sound_for, use_other_answers)
 from .questions_file import Block, Document, Item, parse, write
 
@@ -96,10 +98,9 @@ class TextGame(GameFolder):
 
     @classmethod
     def make(cls, path: Path) -> "TextGame":
-        for top, name, _ in _PLACES.values():
-            (path / top / name).mkdir(parents=True)
-        (path / VIDEOS).mkdir()
+        path.mkdir(parents=True, exist_ok=True)
         game = cls(path)
+        game.make_folders()
         game._doc.notes = ["# " + line for line in tr(
             "The questions of this game. The program does not read lines that start with #.\n"
             "You can change this file here or in the program. An example:\n"
@@ -119,6 +120,32 @@ class TextGame(GameFolder):
             "Answer: Paris").split("\n")]
         game._write()
         return game
+
+    def make_folders(self) -> None:
+        """All folders that are not there yet, and a note that says what goes where."""
+        self._allow_changes()
+        for which in _PLACES:
+            self.ensure_folder(which)
+        videos = self._top(VIDEOS)
+        videos.mkdir(exist_ok=True)
+        note = self.path / (safe_name(tr("What goes where")) + ".txt")
+        if not note.exists():
+            places = [
+                (self.text_file, tr("The questions and answers. You can change them here or in the program.")),
+                (self.folder_path(QUESTIONS), tr("Pictures for the questions. Folders inside it are fine, such as “animals”.")),
+                (self.folder_path(REWARDS), tr("Shown after a correct answer. “Star 3.png” gives 3 points.")),
+                (self.folder_path(SPECIAL), tr("Surprises, such as “Steal 2.png” or “Swap.png”.")),
+                (self.folder_path(BAD), tr("Bad luck, such as “Bomb 3.png”.")),
+                (self.folder_path(ICONS), tr("Your own look for the tiles: “default.png” for all of them, “A.png” or “7.png” for one.")),
+                (self.folder_path(BOXES), tr("Your own mystery boxes: “default.png”, or “1.png”, “2.png” and “3.png”.")),
+                (self._top(IMAGES), tr("“background.jpg” is behind the board, and “cover.jpg” is on the list of games.")),
+                (videos, tr("Short videos for the questions.")),
+                (self.folder_path(EFFECT_SOUNDS), tr("Your own sound effects: {names}", names=", ".join(SOUND_EVENTS))),
+                (self.folder_path(RECORDINGS), tr("Your voice: “tiger.mp3” goes with “tiger.png”."))]
+            lines = [tr("What goes where"), tr("Every folder is optional. The program works without them too."), ""]
+            for place, text in places:
+                lines += [place.relative_to(self.path).as_posix(), "    " + text, ""]
+            note.write_bytes("\r\n".join(lines).encode("utf-8-sig"))
 
     # -- the text file
     def document(self) -> Document:
@@ -238,8 +265,11 @@ class TextGame(GameFolder):
         _, name, others = _PLACES[KIND_FOLDER[kind]]
         return _inside(self._top(VIDEOS), name, others)
 
+    def effect_folders(self, kind: str) -> list[Path]:
+        return super().effect_folders(kind) + [f for f in (self._video_folder(kind),) if f]
+
     def effect_media(self, kind: str) -> list[Path]:
-        return sorted(super().effect_media(kind) + list_media(self._video_folder(kind)),
+        return sorted((p for f in self.effect_folders(kind) for p in files_in(f) if is_media(p)),
                       key=lambda p: natural_key(p.name))
 
     def add_effects(self, kind: str, files) -> int:
@@ -263,28 +293,18 @@ class TextGame(GameFolder):
         return count
 
     # -- files that questions.txt names
-    def _search(self, folder: Path, fits) -> dict[str, Path]:
+    def _search(self, folder: Path | None, fits) -> dict[str, Path]:
         """Files by name, by name without the end, and with the folder they are in."""
+        found: dict[str, Path] = {}
         own = {self.folder(w) for w in (REWARDS, SPECIAL, BAD, ICONS, BOXES)} | {
             self._video_folder(kind) for kind in KIND_FOLDER}
-        found: dict[str, Path] = {}
-        if not folder.is_dir():
-            return found
         stems: dict[str, list[Path]] = {}
-        todo = [folder]
-        while todo:
-            here = todo.pop(0)
-            for p in sorted(here.iterdir(), key=lambda p: natural_key(p.name)):
-                if p.name.startswith("."):
-                    continue
-                if p.is_dir() and not p.is_symlink():
-                    if p not in own:
-                        todo.append(p)
-                elif fits(p):
-                    inside = p.relative_to(folder)
-                    for name in (p.name, *(Path(*inside.parts[i:]).as_posix() for i in range(len(inside.parts) - 1))):
-                        found.setdefault(_same_name(name), p)
-                    stems.setdefault(_same_name(p.stem), []).append(p)
+        for p in files_in(folder):
+            if fits(p) and own.isdisjoint(p.parents):
+                inside = p.relative_to(folder)
+                for name in (p.name, *(Path(*inside.parts[i:]).as_posix() for i in range(len(inside.parts) - 1))):
+                    found.setdefault(_same_name(name), p)
+                stems.setdefault(_same_name(p.stem), []).append(p)
         for stem, files in stems.items():
             if len(files) == 1:
                 found.setdefault(stem, files[0])
@@ -292,11 +312,24 @@ class TextGame(GameFolder):
 
     def _media(self) -> dict[str, Path]:
         return self._search(self._top(VIDEOS), is_media) | self._search(self._top(IMAGES), is_media) \
-            | (self._search(self.folder(QUESTIONS), is_media) if self.folder(QUESTIONS) else {})
+            | self._search(self.folder(QUESTIONS), is_media)
 
     def _recordings(self) -> dict[str, Path]:
+        return self._search(self._top(SOUNDS), is_sound) | self._search(self.folder(RECORDINGS), is_sound)
+
+    def _recording_for(self, picture: Path, by_name: dict[str, Path], effects: set[str]) -> Path | None:
+        """The recording with the name of a question picture.  One in a folder with the same name goes first."""
         folder = self.folder(RECORDINGS)
-        return self._search(self._top(SOUNDS), is_sound) | (self._search(folder, is_sound) if folder else {})
+        if not folder:
+            return None
+        place = next((p for p in (self.folder(QUESTIONS), self._top(IMAGES), self._top(VIDEOS))
+                      if p and p in picture.parents), picture.parent)
+        inside = picture.parent.relative_to(place)
+        if inside.parts and (sound := sound_for(folder / inside, picture.stem)):
+            return sound
+        if _same_name(picture.stem) in effects:
+            return None
+        return sound_for(folder, picture.stem) or by_name.get(_same_name(picture.stem))
 
     def effect_recording(self, picture: Path | None) -> Path | None:
         folder = self.folder(RECORDINGS)
@@ -323,7 +356,7 @@ class TextGame(GameFolder):
     def questions(self) -> list[QuestionFolder]:
         media, sounds = self._media(), self._recordings()
         effects = {_same_name(p.stem) for kind in KIND_FOLDER for p in self.effect_media(kind)}
-        recordings = self.folder(RECORDINGS)
+        by_name = self._search(self.folder(RECORDINGS), is_sound)
         out, seen = [], {}
         for block in self.document().blocks:
             pictures = []
@@ -331,9 +364,8 @@ class TextGame(GameFolder):
                 path = media.get(_same_name(item.name))
                 if not path:
                     continue
-                sound = sounds.get(_same_name(item.sound)) if item.sound else None
-                if not item.sound and recordings and _same_name(path.stem) not in effects:
-                    sound = sound_for(recordings, path.stem)
+                sound = sounds.get(_same_name(item.sound)) if item.sound else \
+                    self._recording_for(path, by_name, effects)
                 key = f"{block.text}/{item.name}"
                 seen[key] = seen.get(key, 0) + 1
                 pictures.append(Picture(path, block.answer_of(item), sound, item.points, block.choices_of(item),
@@ -358,11 +390,14 @@ class TextGame(GameFolder):
         return []
 
     def _picture_folders(self) -> list[Path]:
-        return [p for p in (self.folder(QUESTIONS),) if p]
+        own = [f for kind in KIND_FOLDER for f in self.effect_folders(kind)] + [self.folder(ICONS), self.folder(BOXES)]
+        top = self._top(IMAGES)
+        return [p for p in top.iterdir() if p.is_dir() and p not in own] if top.is_dir() else []
 
     def _file_problems(self, questions: list[QuestionFolder]) -> list[str]:
         doc = self.document()
         media, sounds = self._media(), self._recordings()
+        twins = self._twins(media)
         # a file that cannot be read has a problem without a line
         out = list(zip(doc.problem_lines or [0] * len(doc.problems), doc.problems))
 
@@ -380,6 +415,11 @@ class TextGame(GameFolder):
                         if Path(item.name).suffix.lower() in UNSUPPORTED_EXTS else \
                         tr("there is no picture “{name}”.", name=item.name)
                     missing(item.line, item.name, media, text)
+                elif _same_name(item.name) in twins:
+                    path = media[_same_name(item.name)]
+                    out.append((item.line, tr("Line {n}", n=item.line) + ": " + tr(
+                        "several folders have a “{name}”. Write the folder too, such as “{example}”.",
+                        name=item.name, example=f"{path.parent.name}/{path.name}")))
                 if item.sound and _same_name(item.sound) not in sounds:
                     missing(item.line, item.sound, sounds, tr("there is no recording “{name}”.", name=item.sound))
         lines = [text for _, text in sorted(out, key=lambda one: one[0])]
@@ -395,15 +435,29 @@ class TextGame(GameFolder):
 
     def unused_recordings(self) -> list[Path]:
         used = self._named_recordings() | {self.effect_recording(p) for k in KIND_FOLDER for p in self.effect_media(k)}
-        folder = self.folder(RECORDINGS)
-        return sorted(p for p in folder.rglob("*") if is_sound(p) and p not in used) if folder else []
+        return [p for p in files_in(self.folder(RECORDINGS)) if is_sound(p) and p not in used]
 
     def unused_pictures(self) -> list[Path]:
         media = self._media()
         used = {media.get(_same_name(i.name)) for b in self.document().blocks for i in b.items}
-        here = (self.folder(QUESTIONS), self._top(VIDEOS))
-        return sorted({p for p in media.values() if p not in used and any(h and h in p.parents for h in here)},
-                      key=lambda p: natural_key(p.name))
+        used |= {self.extra_image("background"), self.extra_image("cover")}
+        return sorted({p for p in media.values() if p not in used}, key=lambda p: natural_key(p.name))
+
+    def waiting_folders(self) -> list[tuple[str, list[Path]]]:
+        """Pictures that no question uses, by the folder they are in: ('animals', [...])."""
+        found: dict[Path, list[Path]] = {}
+        for p in self.unused_pictures():
+            found.setdefault(p.parent, []).append(p)
+        return sorted(((folder.relative_to(self.path).as_posix(), files) for folder, files in found.items()),
+                      key=lambda one: natural_key(one[0]))
+
+    def _twins(self, media: dict[str, Path]) -> set[str]:
+        """Names of files that are in several folders, while none is in the folder for question pictures itself."""
+        names: dict[str, set[Path]] = {}
+        for p in media.values():
+            names.setdefault(_same_name(p.name), set()).add(p)
+        plain = (self.folder(QUESTIONS), self._top(IMAGES), self._top(VIDEOS))
+        return {name for name, files in names.items() if len(files) > 1 and not any(p.parent in plain for p in files)}
 
     # -- changes
     def _add_block(self, block: Block) -> int:
@@ -485,7 +539,8 @@ class TextGame(GameFolder):
             path = free_path(folder, " ".join(source.name.split()))
             shutil.copy2(source, path)
         name = path.name
-        if media.setdefault(_same_name(name), path) != path:      # another picture has the same name
+        if media.setdefault(_same_name(name), path) != path or _same_name(name) in self._twins(media):
+            # another picture has the same name
             name = path.relative_to(self.path).as_posix().split("/", 1)[1]
             media[_same_name(name)] = path
         return Item(name, answer, points)
@@ -518,6 +573,25 @@ class TextGame(GameFolder):
                 item.choices = item.choices or list(block.choices)
             block.choices = []
         picture.source.choices = _written(choices)
+        self._write()
+
+    def move_question(self, q: QuestionFolder, step: int) -> None:
+        """Up (-1) or down (1) in the list."""
+        self._still_there(q.source)
+        blocks = self._doc.blocks
+        at = blocks.index(q.source)
+        to = min(max(at + step, 0), len(blocks) - 1)
+        first = blocks[0]
+        blocks.insert(to, blocks.pop(at))
+        if blocks[0] is not first:         # the example stays at the top
+            blocks[0].notes, first.notes = first.notes + blocks[0].notes, []
+        self._write()
+
+    def move_picture(self, picture: Picture, step: int) -> None:
+        self._still_there(picture.source)
+        items = next(b.items for b in self._doc.blocks if any(i is picture.source for i in b.items))
+        at = next(n for n, i in enumerate(items) if i is picture.source)
+        items.insert(min(max(at + step, 0), len(items) - 1), items.pop(at))
         self._write()
 
     def choice_file(self, picture: Picture) -> None:
@@ -615,8 +689,7 @@ class TextGame(GameFolder):
 
     def kind_of(self, file: Path) -> str | None:
         """'reward' for a file in one of the folders with rewards."""
-        return next((k for k, which in KIND_FOLDER.items() if file.parent in (self.folder(which), self._video_folder(k))),
-                    None)
+        return next((k for k in KIND_FOLDER if any(f in file.parents for f in self.effect_folders(k))), None)
 
     def rename_files(self, names: dict[str, str]) -> None:
         """After opening a shared game: some names had letters that Windows does not accept."""
@@ -645,11 +718,12 @@ def convert(old: GameFolder, target: Path) -> TextGame:
             game.take(q)
         for kind in KIND_FOLDER:
             game.add_effects(kind, old.effect_media(kind))
+        for key, value in list(game.settings.effects.items()):         # those in folders have moved up
+            game.settings.effects.setdefault(f"{key.split('/')[0]}/{key.split('/')[-1]}", value)
         for which, fits in ((ICONS, is_image), (BOXES, is_image), (EFFECT_SOUNDS, is_sound)):
-            source = old.folder(which)
-            for f in sorted(source.iterdir()) if source else []:
+            for f in files_in(old.folder(which)):
                 if fits(f):
-                    shutil.copy2(f, game.ensure_folder(which) / f.name)
+                    shutil.copy2(f, free_path(game.ensure_folder(which), f.name))
         for stem in ("background", "cover"):
             extra = old.extra_image(stem)
             if extra:

@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from gamemaker.library import (BOXES, GameFolder, Library, Settings, answer_text, fill_sentence, hint_text, parse_effect, safe_name,
+from gamemaker.library import (BOXES, ICONS, GameFolder, Library, Settings, answer_text, fill_sentence, hint_text, parse_effect, safe_name,
                                sound_for)
 from pathlib import Path
 
@@ -181,7 +181,7 @@ def test_question_icons(make_game):
 
 def test_choosing_another_default_icon(make_game):
     g = make_game({"questionicon": ["default.png", "ball.jpg"]})
-    g.make_default_icon(g.path / "questionicon/ball.jpg")
+    g.make_default_icon(ICONS, g.path / "questionicon/ball.jpg")
     named, unused = g.icons()
     assert named["default"].name == "default.jpg" and [p.name for p in unused] == ["old default.png"]
 

@@ -57,6 +57,15 @@ Unit 4 Transport/
     videos/                 by bus.mp4     short videos for the questions
 ```
 
+The program makes these folders for every new game. **Open the folder** in the editor also puts back the ones that are
+missing, and `What goes where.txt` in the game explains them. To make them in an empty folder of your own, choose that
+folder with **Open a game folder** on the list of games.
+
+**Folders inside folders** work everywhere, such as `images/animals/` or `images/rewards/gold/`. Put a whole folder of
+pictures into `images`, then click **Add many at once** and **Use pictures that are in the game folder** to make a
+question with them. In `questions.txt` the name of the file is enough. When two folders have a file with the same name,
+write the folder too: `animals/duck.png = a duck`.
+
 `questions.txt` looks like this. The editor reads and writes it for you, and you can also open it in Notepad:
 
 ```
@@ -136,6 +145,13 @@ Your own pictures are in the folder `Picture library`, beside your games. A reco
 
 ![The picture library, with a search for fruit](docs/images/picture-library.png)
 
+### The order of the questions
+
+Every new game picks and mixes the questions at random. To keep your own order, tick **Keep the questions in the order
+of the list** under **Options** in the editor. A or 1 is then always the first question. The buttons **Up** and **Down**
+move a question, and the small arrows on a picture move that picture. A Jeopardy board then always shows the first
+question for each number of points, and the first six categories.
+
 ### Before class
 
 - **Check** in the editor lists mistakes, questions without an answer, and files that are not used.
@@ -211,7 +227,7 @@ dog.png = a dog
 ```
 
 - Every new game picks pictures at random, here the tiger or the lion for 200 points. When there are more questions than
-  the board needs, it picks questions too.
+  the board needs, it picks questions too. A [fixed order](#the-order-of-the-questions) switches this off.
 - Pictures: JPG, PNG, GIF, WEBP, BMP, SVG, TIFF. Animated GIF and WEBP files move.
 - Videos: MP4, MOV, WEBM, MKV, AVI, WMV, MPG. Click a video to pause it or play it again.
 

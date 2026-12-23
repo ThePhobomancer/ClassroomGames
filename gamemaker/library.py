@@ -217,6 +217,20 @@ def list_media(folder: Path | None) -> list[Path]:
     return sorted((p for p in folder.iterdir() if is_media(p)), key=lambda p: natural_key(p.name))
 
 
+def files_in(folder: Path | None) -> list[Path]:
+    """The files in a folder, and then those in the folders inside it.  Hidden ones and links to folders are left out."""
+    out, todo = [], [folder] if folder and folder.is_dir() else []
+    while todo:
+        for p in sorted(todo.pop(0).iterdir(), key=lambda p: natural_key(p.name)):
+            if p.name.startswith("."):
+                continue
+            if not p.is_dir():
+                out.append(p)
+            elif not p.is_symlink():
+                todo.append(p)
+    return out
+
+
 def samples_folder() -> Path:
     base = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
     return base / "samples"
@@ -348,6 +362,7 @@ class Settings:
     board: str = "letters"
     tiles: int = 0                 # 0 = one per picture
     scramble: bool = False         # mix up the labels on the board
+    fixed_order: bool = False      # the questions as they are in the list, and not at random
     teams: list[str] = field(default_factory=lambda: ["Team 1", "Team 2"])
     chance_reward: int = 60
     chance_special: int = 25
@@ -566,7 +581,7 @@ class GameFolder:
         out = []
         for p in self.effect_media(kind):
             effect = parse_effect(kind, p)
-            saved = self.settings.effects.get(f"{kind}/{p.name}", {})
+            saved = self.settings.effects.get(self.effect_key(kind, p), {})
             allowed = {"reward": {"gain"}, "special": SPECIAL_ACTIONS, "bad": BAD_ACTIONS}[kind]
             if saved.get("action") in allowed:
                 effect.action = saved["action"]
@@ -583,7 +598,15 @@ class GameFolder:
         return self.path
 
     def effect_media(self, kind: str) -> list[Path]:
-        return list_media(self.folder(KIND_FOLDER[kind]))
+        return sorted(filter(is_media, files_in(self.folder(KIND_FOLDER[kind]))), key=lambda p: natural_key(p.name))
+
+    def effect_folders(self, kind: str) -> list[Path]:
+        return [f for f in (self.folder(KIND_FOLDER[kind]),) if f]
+
+    def effect_key(self, kind: str, picture: Path) -> str:
+        """The name of a reward or effect in game.json: 'reward/Coin.png' or 'reward/gold/Coin.png'."""
+        folder = next((f for f in self.effect_folders(kind) if f in picture.parents), picture.parent)
+        return f"{kind}/{picture.relative_to(folder).as_posix()}"
 
     def effect_recording(self, picture: Path | None) -> Path | None:
         """The recording that goes with a reward or effect picture."""
@@ -595,7 +618,7 @@ class GameFolder:
     def icons(self, which: str = ICONS) -> tuple[dict[str, Path], list[Path]]:
         """Pictures by letter, number or 'default', and those with a name that is not used."""
         named, unused = {}, []
-        for p in list_images(self.folder(which)):
+        for p in filter(is_image, files_in(self.folder(which))):
             label = icon_label(p)
             if label and (which == ICONS or label in BOX_LABELS):
                 named.setdefault(label, p)
@@ -606,16 +629,15 @@ class GameFolder:
     def effect_sounds(self) -> tuple[dict[str, list[Path]], list[Path]]:
         """The teacher's own sound effects by name, and files with a name that is not used."""
         named, unused = {}, []
-        folder = self.folder(EFFECT_SOUNDS)
-        for p in sorted(folder.iterdir(), key=lambda p: natural_key(p.name)) if folder else []:
+        for p in files_in(self.folder(EFFECT_SOUNDS)):
             if is_sound(p):
                 event = sound_event(p)
                 named.setdefault(event, []).append(p) if event else unused.append(p)
         return named, unused
 
-    def make_default_icon(self, picture: Path) -> None:
+    def make_default_icon(self, which: str, picture: Path) -> None:
         """Rename a picture to 'default'; an earlier default is kept under another name."""
-        for old in list_images(picture.parent):
+        for old in filter(is_image, files_in(self.folder(which))):
             if icon_label(old) == DEFAULT_ICON and old != picture:
                 old.rename(free_path(old.parent, "old default" + old.suffix))
         picture.rename(picture.with_name(DEFAULT_ICON + picture.suffix))
@@ -665,7 +687,7 @@ class GameFolder:
                 out.append(tr("A Jeopardy board has room for 6 categories. Untick the ones you do not need, "
                            "or the game picks 6 for you."))
         skipped = [p.name for d in self._picture_folders() + [self.folder(w) for w in (REWARDS, SPECIAL, BAD)]
-                   if d for p in d.iterdir() if p.suffix.lower() in UNSUPPORTED_EXTS]
+                   for p in files_in(d) if p.suffix.lower() in UNSUPPORTED_EXTS]
         if skipped:
             out.append(tr("These pictures cannot be shown. Save them as JPG or PNG: {names}",
                           names=", ".join(skipped[:5]) + (" ..." if len(skipped) > 5 else "")))

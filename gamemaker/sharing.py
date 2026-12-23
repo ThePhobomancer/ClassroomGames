@@ -150,10 +150,10 @@ def _renamed(settings: Settings, game: GameFolder, entries, names: _Names) -> Se
     for parts, _ in entries:
         new = names.path(parts)
         kind = kinds.get(game.path / new[0])
-        if kind and len(parts) == 2:
-            old = settings.effects.get(f"{kind}/{parts[1]}")
+        if kind and len(parts) > 1:
+            old = settings.effects.get("/".join((kind, *parts[1:])))
             if old:
-                effects[f"{kind}/{new[1]}"] = old
+                effects["/".join((kind, *new[1:]))] = old
         elif len(parts) > skip + 1 and (game.path.joinpath(*new[:skip]) == root):
             before, after = parts[skip:], new[skip:]
             saved = dict(settings.questions.get(before[0], {}))
@@ -175,8 +175,10 @@ def _renamed_text_game(settings: Settings, game: TextGame, entries, names: _Name
     for parts, _ in entries:
         new = names.path(parts)
         kind = game.kind_of(game.path.joinpath(*new))
-        if kind and f"{kind}/{parts[-1]}" in settings.effects:
-            effects[f"{kind}/{new[-1]}"] = settings.effects[f"{kind}/{parts[-1]}"]
+        key = game.effect_key(kind, game.path.joinpath(*new)) if kind else ""
+        old = "/".join((kind, *parts[-key.count("/"):])) if kind else ""
+        if old in settings.effects:
+            effects[key] = settings.effects[old]
         elif new != parts:
             for i in range(1, len(parts)):
                 files["/".join(parts[i:])] = "/".join(new[i:])

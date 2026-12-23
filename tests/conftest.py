@@ -21,6 +21,9 @@ def make_game(tmp_path):
         for folder, files in content.items():
             (root / folder).mkdir(parents=True, exist_ok=True)
             for f in files:
+                if Path(f).suffix in (".mp3", ".mp4"):
+                    (root / folder / f).write_bytes(b"x")
+                    continue
                 Image.new("RGB", (40, 30), "red").save(root / folder / f)
         game = GameFolder(root)
         for k, v in settings.items():

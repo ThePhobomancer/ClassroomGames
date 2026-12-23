@@ -318,9 +318,9 @@ KOREAN_TEXTS = {
     "Choose…": "선택…",
     "A letter board has up to 26 tiles, 24 with Korean letters, or 14 with Korean syllables. "
     "A Jeopardy board has up to 6 categories. Only Jeopardy keeps the score. When there are more folders or "
-    "pictures than the board needs, every new game picks some at random.":
+    "pictures than the board needs, every new game picks some at random. In a fixed order it takes the first ones.":
         "알파벳판은 26칸, 한글 자모판은 24칸, 한글 음절판은 14칸까지 됩니다. 제퍼디 게임판에는 주제가 6개까지 들어갑니다. "
-        "점수는 제퍼디에서만 기록합니다. 폴더나 그림이 필요한 것보다 많으면 새 게임마다 무작위로 고릅니다.",
+        "점수는 제퍼디에서만 기록합니다. 폴더나 그림이 필요한 것보다 많으면 새 게임마다 무작위로 고릅니다. 순서를 고정하면 앞에서부터 씁니다.",
     "Points and effects": "점수와 효과",
     "Chance of a reward": "보상이 나올 비율",
     "Chance of a special effect": "특수 효과가 나올 비율",
@@ -645,4 +645,42 @@ KOREAN_TEXTS = {
     "Your own picture": "내 그림",
     "From one of your games": "내 게임의 그림",
     "Emoji": "이모지",
+    "What goes where": "파일을 넣는 곳",
+    "The questions and answers. You can change them here or in the program.":
+        "질문과 정답입니다. 여기나 프로그램에서 바꿀 수 있습니다.",
+    "Pictures for the questions. Folders inside it are fine, such as “animals”.":
+        "질문에 쓰는 그림입니다. 안에 “animals” 같은 폴더를 만들어도 됩니다.",
+    "Shown after a correct answer. “Star 3.png” gives 3 points.": "정답을 맞히면 나옵니다. “Star 3.png”는 3점을 줍니다.",
+    "Surprises, such as “Steal 2.png” or “Swap.png”.": "“Steal 2.png”나 “Swap.png” 같은 특수 효과입니다.",
+    "Bad luck, such as “Bomb 3.png”.": "“Bomb 3.png” 같은 나쁜 효과입니다.",
+    "Your own look for the tiles: “default.png” for all of them, “A.png” or “7.png” for one.":
+        "칸에 쓰는 내 그림입니다. “default.png”는 모든 칸, “A.png”나 “7.png”는 한 칸에 씁니다.",
+    "Your own mystery boxes: “default.png”, or “1.png”, “2.png” and “3.png”.":
+        "내 미스터리 상자 그림입니다. “default.png” 또는 “1.png”, “2.png”, “3.png”로 이름을 지으세요.",
+    "“background.jpg” is behind the board, and “cover.jpg” is on the list of games.":
+        "“background.jpg”는 게임판 배경이고, “cover.jpg”는 게임 목록에 나옵니다.",
+    "Short videos for the questions.": "질문에 쓰는 짧은 동영상입니다.",
+    "Your own sound effects: {names}": "내 효과음: {names}",
+    "Your voice: “tiger.mp3” goes with “tiger.png”.": "내 목소리입니다. “tiger.mp3”는 “tiger.png”와 함께 나옵니다.",
+    "Every folder is optional. The program works without them too.": "모든 폴더는 선택 사항입니다. 없어도 프로그램은 작동합니다.",
+    "several folders have a “{name}”. Write the folder too, such as “{example}”.":
+        "“{name}” 파일이 여러 폴더에 있습니다. “{example}”처럼 폴더도 적으세요.",
+    "Put your files into the folders there. “What goes where.txt” explains them.":
+        "그 안의 폴더에 파일을 넣으세요. “파일을 넣는 곳.txt”에 설명이 있습니다.",
+    "There is no game in this folder yet. Make the folders and questions.txt for a new game in it?":
+        "이 폴더에는 아직 게임이 없습니다. 새 게임에 필요한 폴더와 questions.txt를 만들까요?",
+    "Use pictures that are in the game folder…": "게임 폴더에 있는 그림 쓰기…",
+    "All pictures in the game folder are in a question already. Click “Open the folder” to put more into it.":
+        "게임 폴더의 모든 그림이 이미 질문에 들어 있습니다. 더 넣으려면 “폴더 열기”를 누르세요.",
+    "Use pictures": "그림 쓰기",
+    "Which pictures?": "어떤 그림을 쓸까요?",
+    "Question for these pictures:": "이 그림들의 질문:",
+    "↑ Up": "↑ 위로",
+    "↓ Down": "↓ 아래로",
+    "Move this question up in the list": "이 질문을 목록에서 위로 옮기기",
+    "Move this question down in the list": "이 질문을 목록에서 아래로 옮기기",
+    "Move {name} forward": "{name} 앞으로 옮기기",
+    "Move {name} back": "{name} 뒤로 옮기기",
+    "Keep the questions in the order of the list":
+        "질문을 목록 순서대로 유지하기",
 }
